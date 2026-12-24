@@ -1,0 +1,51 @@
+------- ELASTODYN V1.00.* TOWER INPUT FILE -------------------------------------
+Generated with AeroElasticSE FAST driver
+---------------------- TOWER PARAMETERS ----------------------------------------
+10                     NTwInpSt    - Number of input stations to specify tower geometry
+1.0                    TwrFADmp(1) - Tower 1st fore-aft mode structural damping ratio (%)
+1.0                    TwrFADmp(2) - Tower 2nd fore-aft mode structural damping ratio (%)
+1.0                    TwrSSDmp(1) - Tower 1st side-to-side mode structural damping ratio (%)
+1.0                    TwrSSDmp(2) - Tower 2nd side-to-side mode structural damping ratio (%)
+---------------------- TOWER ADJUSTMUNT FACTORS --------------------------------
+1.0                    FAStTunr(1) - Tower fore-aft modal stiffness tuner, 1st mode (-)
+1.0                    FAStTunr(2) - Tower fore-aft modal stiffness tuner, 2nd mode (-)
+1.0                    SSStTunr(1) - Tower side-to-side stiffness tuner, 1st mode (-)
+1.0                    SSStTunr(2) - Tower side-to-side stiffness tuner, 2nd mode (-)
+1.0                    AdjTwMa     - Factor to adjust tower mass density (-)
+1.0                    AdjFASt     - Factor to adjust tower fore-aft stiffness (-)
+1.0                    AdjSSSt     - Factor to adjust tower side-to-side stiffness (-)
+---------------------- DISTRIBUTED TOWER PROPERTIES ----------------------------
+  HtFract       TMassDen         TwFAStif       TwSSStif
+   (-)           (kg/m)           (Nm^2)         (Nm^2)
+0  11948.8517  1.66689931e+12  1.66689931e+12
+0.11077134  11126.8802  1.44756986e+12  1.44756986e+12
+0.221542679  9940.013  1.20371896e+12  1.20371896e+12
+0.332314019  9197.42974  1.03471555e+12  1.03471555e+12
+0.443085359  8483.59505  8.84153935e+11  8.84153935e+11
+0.553856698  7441.26187  7.1571827e+11  7.1571827e+11
+0.664628038  6456.95332  5.71233603e+11  5.71233603e+11
+0.775399378  5207.44588  4.22539179e+11  4.22539179e+11
+0.886170718  4044.18413  2.99801393e+11  2.99801393e+11
+1  3554.27171  2.38845015e+11  2.38845015e+11
+---------------------- TOWER FORE-AFT MODE SHAPES ------------------------------
+     0.9940   TwFAM1Sh(2) - Mode 1, coefficient of x^2 term
+     0.3543   TwFAM1Sh(3) -       , coefficient of x^3 term
+    -0.7629   TwFAM1Sh(4) -       , coefficient of x^4 term
+     0.7220   TwFAM1Sh(5) -       , coefficient of x^5 term
+    -0.3074   TwFAM1Sh(6) -       , coefficient of x^6 term
+    -29.3259   TwFAM2Sh(2) - Mode 2, coefficient of x^2 term
+     20.6113   TwFAM2Sh(3) -       , coefficient of x^3 term
+    16.3009   TwFAM2Sh(4) -       , coefficient of x^4 term
+     5.7469   TwFAM2Sh(5) -       , coefficient of x^5 term
+    -12.3332   TwFAM2Sh(6) -       , coefficient of x^6 term
+---------------------- TOWER SIDE-TO-SIDE MODE SHAPES --------------------------
+     0.9940   TwSSM1Sh(2) - Mode 1, coefficient of x^2 term
+     0.3543   TwSSM1Sh(3) -       , coefficient of x^3 term
+    -0.7629   TwSSM1Sh(4) -       , coefficient of x^4 term
+     0.7220   TwSSM1Sh(5) -       , coefficient of x^5 term
+    -0.3074   TwSSM1Sh(6) -       , coefficient of x^6 term
+    -29.3259   TwSSM2Sh(2) - Mode 2, coefficient of x^2 term
+     20.6113   TwSSM2Sh(3) -       , coefficient of x^3 term
+     16.3009   TwSSM2Sh(4) -       , coefficient of x^4 term
+     5.7469   TwSSM2Sh(5) -       , coefficient of x^5 term
+     -12.3332   TwSSM2Sh(6) -       , coefficient of x^6 term

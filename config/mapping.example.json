@@ -1,0 +1,29 @@
+{
+  "comment": "OpenFAST channel names. Edit 'channel' and 'scale' for other tools. {b} = blade number, {n} = blade node. Internal units: deg, m, m/s, N/m, N·m, W.",
+  "time": { "channel": "Time", "scale": 1 },
+  "azimuthOffsetDeg": 0,
+  "bladeOrder": [1, 2, 3],
+  "rotor": {
+    "rpm": { "channel": "RotSpeed", "scale": 1 },
+    "power": { "channel": "RtAeroPwr", "scale": 1 },
+    "thrust": { "channel": "RtAeroFxh", "scale": 1 },
+    "torque": { "channel": "RtAeroMxh", "scale": 1 }
+  },
+  "blade": {
+    "azimuth": { "channel": "Azimuth", "scale": 1 },
+    "pitch": { "channel": "BldPitch{b}", "scale": 1 },
+    "flap": { "channel": "RootMyb{b}", "scale": 1000 },
+    "edge": { "channel": "RootMxb{b}", "scale": 1000 },
+    "tipFlap": { "channel": "TipDxb{b}", "scale": 1 },
+    "tipEdge": { "channel": "TipDyb{b}", "scale": 1 }
+  },
+  "sectionRadii": [],
+  "section": {
+    "alpha": { "channel": "AB{b}N{n}Alpha", "node": "000", "scale": 1 },
+    "cl": { "channel": "AB{b}N{n}Cl", "node": "000", "scale": 1 },
+    "cd": { "channel": "AB{b}N{n}Cd", "node": "000", "scale": 1 },
+    "cm": { "channel": "AB{b}N{n}Cm", "node": "000", "scale": 1 },
+    "fn": { "channel": "AB{b}N{n}Fn", "node": "000", "scale": 1 },
+    "ft": { "channel": "AB{b}N{n}Ft", "node": "000", "scale": 1 }
+  }
+}

@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wind Turbine Aerodynamics Lab</title>
+<link rel="icon" href="data:,">
+</head>
+<body>
+<div id="stage"></div>
+<div id="labels"></div>
+<div id="app">
+  <header class="panel" id="top">
+    <div class="brand"><b>Aerodynamics Lab</b><span id="scName"></span></div>
+    <nav id="modes">
+      <button data-mode="cinematic">Cinematic</button><button data-mode="interactive">Interactive</button><button data-mode="engineering">Engineering</button>
+    </nav>
+    <div class="right">
+      <select id="scenario" title="Scenario (same random seed, comparable)"></select>
+      <button id="envBtn" title="Realistic / scientific environment (V)">Scientific</button>
+      <select id="quality" title="Rendering quality"><option value="auto">Auto quality</option><option value="performance">Performance</option><option value="balanced">Balanced</option><option value="cinematic">Cinematic</option></select>
+      <button id="shot" title="Save PNG (P)">PNG</button>
+      <button id="rec" title="Record the 3-D view to WebM">● Rec</button>
+      <button id="diagBtn" title="Diagnostics (D)">FPS</button>
+      <button id="fsBtn" title="Fullscreen (F)">⛶</button>
+      <button id="hideBtn" title="Hide interface (H)">Hide UI</button>
+    </div>
+  </header>
+
+  <aside class="panel" id="controls">
+    <div class="actions">
+      <button data-act="followBlade">Follow blade</button><button data-act="followAirfoil">Follow airfoil</button>
+      <button data-act="freeze">Freeze rotor</button><button data-act="maxAoA">Find maximum AoA</button>
+      <button data-act="stall">Find stall event</button><button data-act="maxM">Find maximum root moment</button>
+      <button data-act="cmpB">Compare blades</button><button data-act="cmpS">Compare sections</button>
+      <button data-act="resetCam">Reset camera</button><button data-act="resetSim">Reset simulation</button>
+    </div>
+    <details open><summary>Display</summary><div id="display"></div></details>
+    <details><summary>Wind and wake</summary><div id="ctlWind"></div></details>
+    <details><summary>Operation and structure</summary><div id="ctlOp"></div></details>
+  </aside>
+
+  <aside class="panel" id="inspector">
+    <div class="row"><b>Section inspector</b><span id="status" class="badge"></span></div>
+    <div class="row seg" id="bladeSel"><button data-b="0">B1</button><button data-b="1">B2</button><button data-b="2">B3</button></div>
+    <label class="slider"><span>Radial station</span><input id="secSel" type="range" min="0" max="39" step="1"><output id="secOut"></output></label>
+    <table id="vals"></table>
+    <canvas id="polar" class="plot"></canvas>
+  </aside>
+
+  <section class="panel" id="caption"><div class="kicker" id="capK"></div><h2 id="capT"></h2><p id="capX"></p></section>
+  <section class="panel" id="side"><canvas id="c1" class="plot"></canvas><canvas id="c2" class="plot"></canvas><canvas id="c3" class="plot"></canvas></section>
+  <section class="panel" id="inset"><div id="insetTitle"></div></section>
+  <section class="panel" id="compare"><div class="row"><b>Blade comparison</b><button data-close="compare">✕</button></div><table id="cmpT"></table></section>
+
+  <section class="panel" id="eng">
+    <div class="row tabs" id="engTabs">
+      <button data-tab="time">Time series</button><button data-tab="maps">Azimuth–radius maps</button><button data-tab="freq">Vibration spectra</button>
+      <button data-tab="cmp">Compare scenarios</button><button data-tab="data">Data</button>
+      <span class="grow"></span><select id="qty"></select><select id="qtyB"></select><button id="engMin" title="Collapse">▾</button>
+    </div>
+    <div id="engBody">
+      <canvas id="e1" class="plot"></canvas><canvas id="e2" class="plot"></canvas>
+      <div id="dataTab">
+        <p><b>Export</b> <button id="csv">Current results → CSV</button> <button id="csvSec">Selected section → CSV</button> <button id="plotPng">Plots → PNG</button></p>
+        <p><b>Import external results</b> (CSV, JSON, OpenFAST .out / .outb). Data file: <input type="file" id="fData" accept=".csv,.txt,.out,.outb,.json,.h5">
+           Mapping JSON: <input type="file" id="fMap" accept=".json"> <button id="doImport">Load</button></p>
+        <pre id="report">No external data loaded. See config/mapping.example.json.</pre>
+      </div>
+    </div>
+  </section>
+
+  <footer class="panel" id="timeline">
+    <button id="play" title="Play / pause (Space)">❚❚</button>
+    <select id="rate" title="Playback speed"><option>0.05</option><option>0.1</option><option>0.25</option><option>0.5</option><option selected>1</option><option>2</option><option>5</option></select>
+    <input id="scrub" type="range" min="0" max="1" step="0.0001">
+    <output id="clock"></output>
+    <div id="chapters"></div>
+  </footer>
+  <div id="legend" class="panel"></div>
+  <div id="note">Reduced-order aerodynamic model · Illustrative flow visualization</div>
+  <pre class="panel" id="diag"></pre>
+  <div id="busy" class="panel">Solving aero-elastic model…<i id="bar"></i></div>
+</div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

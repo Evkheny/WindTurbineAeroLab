@@ -1,0 +1,1 @@
+{"name": "smoke_bd", "base": {"wind": 10.0, "rpm": 8.83, "tmax": 10.0, "blades": "beamdyn"}, "vary": {"shear": [0.2]}}

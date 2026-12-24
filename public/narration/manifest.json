@@ -1,0 +1,346 @@
+[
+ {
+  "key": "L00_welcome",
+  "title": "Welcome to the laboratory",
+  "segments": [
+   {
+    "text": "Welcome to the laboratory. I will be your guide. Here we do not only watch a wind turbine: we provoke it, we measure it, and we ask why.",
+    "file": "L00_welcome_s0.ogg"
+   },
+   {
+    "text": "This is our machine: three blades, a rotor of one hundred and seventy metres, a hub one hundred and fifteen metres above the ground, and seven megawatts. It is a public reference model, not a commercial product.",
+    "file": "L00_welcome_s1.ogg"
+   },
+   {
+    "text": "Look at the label on each view. Simulated means a precalculated high fidelity result. Live reduced model means a light model computed now. Illustration means a drawing to build intuition. Never confuse the three.",
+    "file": "L00_welcome_s2.ogg"
+   },
+   {
+    "text": "In every experiment, do the same: predict first, then run, then switch one effect off and compare. That comparison is where understanding starts.",
+    "file": "L00_welcome_s3.ogg"
+   }
+  ]
+ },
+ {
+  "key": "E01_stall",
+  "title": "1 · Airfoil and dynamic stall",
+  "segments": [
+   {
+    "text": "We cut one blade and look at its section. The wind it feels is the sum of two velocities: the wind through the rotor, and the speed of the blade itself.",
+    "file": "E01_stall_s0.ogg"
+   },
+   {
+    "text": "The angle between that relative wind and the chord is the angle of attack. Raise the wind, and it grows. Pitch towards feather, and it falls. Try both.",
+    "file": "E01_stall_s1.ogg"
+   },
+   {
+    "text": "While the flow stays attached, lift grows with the angle of attack. Beyond the stall angle the flow separates, lift stops growing and drag rises quickly.",
+    "file": "E01_stall_s2.ogg"
+   },
+   {
+    "text": "Now the angle changes fast. The flow needs time to react, so lift follows one path going up and another coming down. That loop is dynamic stall.",
+    "file": "E01_stall_s3.ogg"
+   }
+  ]
+ },
+ {
+  "key": "E02_shear",
+  "title": "2 · Shear and tip clearance",
+  "segments": [
+   {
+    "text": "The wind is not the same at all heights. With normal shear it is faster at the top. Each blade therefore meets a stronger wind going over the top, and a weaker one going past the tower.",
+    "file": "E02_shear_s0.ogg"
+   },
+   {
+    "text": "Watch the root bending moment of one blade. It rises and falls once per revolution. That is a 1P load, and here most of it comes from the difference in wind between up and down.",
+    "file": "E02_shear_s1.ogg"
+   },
+   {
+    "text": "Now reverse the profile: faster below than above. Low level jets can produce this. The blade is now loaded more at the bottom, where it passes the tower.",
+    "file": "E02_shear_s2.ogg"
+   },
+   {
+    "text": "So it bends more towards the tower there, and the distance between tip and tower shrinks. Compare the two cases, and read the minimum clearance, not the average.",
+    "file": "E02_shear_s3.ogg"
+   }
+  ]
+ },
+ {
+  "key": "E03_tower",
+  "title": "3 · Tower shadow and blade passing",
+  "segments": [
+   {
+    "text": "A tower is an obstacle. Even upwind of it, the air slows down and moves aside before it arrives.",
+    "file": "E03_tower_s0.ogg"
+   },
+   {
+    "text": "A blade crossing that region suddenly meets less wind. Its lift drops, it unloads, and it springs forward. Then it leaves the shadow and is loaded again.",
+    "file": "E03_tower_s1.ogg"
+   },
+   {
+    "text": "Switch the tower influence off, and keep everything else. The sharp dip disappears. What remains comes from gravity, the tilted shaft and, if there is any, shear.",
+    "file": "E03_tower_s2.ogg"
+   },
+   {
+    "text": "Three blades pass, one after another. The tower feels a pulse three times per revolution: the blade passing frequency, 3P.",
+    "file": "E03_tower_s3.ogg"
+   }
+  ]
+ },
+ {
+  "key": "E04_harmonics",
+  "title": "4 · 1P, 3P and 6P",
+  "segments": [
+   {
+    "text": "Rotor frequency is called 1P. At the rated speed of this machine, 1P is about zero point one five hertz. Everything that repeats once per turn appears there.",
+    "file": "E04_harmonics_s0.ogg"
+   },
+   {
+    "text": "On a blade you find 1P and its multiples: shear, gravity, tower shadow and yaw error. Gravity bends the blade edgewise once forwards and once backwards in every revolution.",
+    "file": "E04_harmonics_s1.ogg"
+   },
+   {
+    "text": "On the fixed parts, three identical blades cancel most of these. What survives is 3P, 6P and so on.",
+    "file": "E04_harmonics_s2.ogg"
+   },
+   {
+    "text": "Unless the blades are not identical. A mass or pitch difference brings 1P back to the tower. That is why 1P in the nacelle is a warning.",
+    "file": "E04_harmonics_s3.ogg"
+   }
+  ]
+ },
+ {
+  "key": "E05_coleman",
+  "title": "5 · From blades to tilt and yaw",
+  "segments": [
+   {
+    "text": "Each blade root has its own strain gauges, turning with the rotor. Three signals, all oscillating. What does the main bearing feel? We must change the frame of reference.",
+    "file": "E05_coleman_s0.ogg"
+   },
+   {
+    "text": "Multiply each blade moment by the cosine of its azimuth and add the three. That gives the tilt moment at the hub. With the sine you obtain the yaw moment. Scaled by two thirds, these sums are the coordinates of the Coleman transform.",
+    "file": "E05_coleman_s1.ogg"
+   },
+   {
+    "text": "A steady difference between top and bottom was a 1P oscillation on the blade. In the fixed frame it becomes a constant tilt moment: 0P.",
+    "file": "E05_coleman_s2.ogg"
+   },
+   {
+    "text": "In the same way, 2P and 4P on the blades appear as 3P in tilt and yaw. The frame changes the frequency, not the physics.",
+    "file": "E05_coleman_s3.ogg"
+   }
+  ]
+ },
+ {
+  "key": "E06_campbell",
+  "title": "6 · Campbell diagram and resonance",
+  "segments": [
+   {
+    "text": "This is the Campbell diagram. Horizontal: rotor speed. Vertical: frequency. The nearly flat lines are the natural frequencies of the structure.",
+    "file": "E06_campbell_s0.ogg"
+   },
+   {
+    "text": "The straight lines from the origin are the excitations: 1P, 3P, 6P. Where one crosses a natural frequency, resonance is possible.",
+    "file": "E06_campbell_s1.ogg"
+   },
+   {
+    "text": "Sweep the rotor speed slowly and watch the tower. Near the crossing, the same small excitation builds a large motion, because the damping is low.",
+    "file": "E06_campbell_s2.ogg"
+   },
+   {
+    "text": "The controller avoids living at that speed: a higher minimum speed, or a speed exclusion zone that is crossed quickly.",
+    "file": "E06_campbell_s3.ogg"
+   }
+  ]
+ },
+ {
+  "key": "E07_asymmetry",
+  "title": "7 · Imbalance, yaw error and veer",
+  "segments": [
+   {
+    "text": "Make one blade slightly heavier, or set one with a small pitch error. Nothing looks different, but the three blades no longer cancel each other.",
+    "file": "E07_asymmetry_s0.ogg"
+   },
+   {
+    "text": "The mass error pushes with the centrifugal force, mostly in the rotor plane. The pitch error changes the aerodynamic force, mostly along the wind. The direction tells them apart.",
+    "file": "E07_asymmetry_s1.ogg"
+   },
+   {
+    "text": "Now turn the wind away from the rotor axis. Each blade sees its angle of attack change once per revolution.",
+    "file": "E07_asymmetry_s2.ogg"
+   },
+   {
+    "text": "Veer, the change of wind direction with height, does something similar, and it cannot be removed by yawing.",
+    "file": "E07_asymmetry_s3.ogg"
+   }
+  ]
+ },
+ {
+  "key": "E08_turbulence",
+  "title": "8 · Turbulence and wake",
+  "segments": [
+   {
+    "text": "Real wind is turbulent. The rotor turns through eddies, and each blade samples the same eddy again and again.",
+    "file": "E08_turbulence_s0.ogg"
+   },
+   {
+    "text": "This moves energy from low frequencies to 1P and its multiples. It is called rotational sampling.",
+    "file": "E08_turbulence_s1.ogg"
+   },
+   {
+    "text": "Put a turbine upstream. Its wake is slower and more turbulent. When the rotor is half inside, the asymmetry is large.",
+    "file": "E08_turbulence_s2.ogg"
+   },
+   {
+    "text": "Ask yourself which of these variations a controller can follow, and which are too local or too fast.",
+    "file": "E08_turbulence_s3.ogg"
+   }
+  ]
+ },
+ {
+  "key": "E09_flutter",
+  "title": "9 · Classical flutter",
+  "segments": [
+   {
+    "text": "Flutter needs two motions that help each other: the blade bending flapwise, and the blade twisting.",
+    "file": "E09_flutter_s0.ogg"
+   },
+   {
+    "text": "Lift acts near the quarter chord. The section twists about an axis further back, and the mass is behind it. When the blade accelerates, the mass lags, and the nose turns up.",
+    "file": "E09_flutter_s1.ogg"
+   },
+   {
+    "text": "More angle means more lift. If the extra lift arrives at the right moment of the cycle, the air puts energy in during every cycle. When that exceeds the damping, the motion grows by itself.",
+    "file": "E09_flutter_s2.ogg"
+   },
+   {
+    "text": "The forces grow with the square of the relative wind, mostly rotor speed. Raise the speed step by step, and watch the damping fall towards zero.",
+    "file": "E09_flutter_s3.ogg"
+   },
+   {
+    "text": "The speed where it reaches zero is the critical speed. It depends on the model, so read it as a band, not as one exact number. Overspeed protection must stay well below it.",
+    "file": "E09_flutter_s4.ogg"
+   }
+  ]
+ },
+ {
+  "key": "E10_edge",
+  "title": "10 · Edgewise vibration",
+  "segments": [
+   {
+    "text": "A vibration is a balance of energy. Air can take energy out of a moving blade, or put it in. The sign is the aerodynamic damping.",
+    "file": "E10_edge_s0.ogg"
+   },
+   {
+    "text": "Edgewise, the structure damps little and the air helps little. Near stall, on dirty or iced blades, the lift slope turns negative and the air can feed the motion.",
+    "file": "E10_edge_s1.ogg"
+   },
+   {
+    "text": "Watch the edgewise tip displacement. If the amplitude grows cycle after cycle, the total damping is negative. This is not classical flutter.",
+    "file": "E10_edge_s2.ogg"
+   },
+   {
+    "text": "The remedies are to stay away from stall, to change the rotor speed, and to add damping in the blade.",
+    "file": "E10_edge_s3.ogg"
+   }
+  ]
+ },
+ {
+  "key": "E11_standstill",
+  "title": "11 · Standstill vibration",
+  "segments": [
+   {
+    "text": "The rotor is stopped and locked. It looks safe. But now the wind may arrive from any side, at any angle of attack.",
+    "file": "E11_standstill_s0.ogg"
+   },
+   {
+    "text": "In some directions the lift slope is negative. In others, vortices leave the blade in step with one of its frequencies.",
+    "file": "E11_standstill_s1.ogg"
+   },
+   {
+    "text": "These phenomena are among the hardest to predict. Treat this view as an exploration of risky sectors, not as a certified answer.",
+    "file": "E11_standstill_s2.ogg"
+   }
+  ]
+ },
+ {
+  "key": "E12_handles",
+  "title": "12 · Control handles",
+  "segments": [
+   {
+    "text": "The controller has few hands: pitch and generator torque, and each has a cost.",
+    "file": "E12_handles_s0.ogg"
+   },
+   {
+    "text": "Individual pitch gives each blade its own small correction, to reduce tilt and yaw moments. Compare the loads, and then compare the pitch activity.",
+    "file": "E12_handles_s1.ogg"
+   },
+   {
+    "text": "To protect the tip clearance, the blade can be pitched as it approaches the tower. It costs some energy and some bearing wear.",
+    "file": "E12_handles_s2.ogg"
+   },
+   {
+    "text": "Never accept a load reduction without asking what became worse.",
+    "file": "E12_handles_s3.ogg"
+   }
+  ]
+ },
+ {
+  "key": "E13_stops",
+  "title": "13 · Overspeed and stops",
+  "segments": [
+   {
+    "text": "The grid is lost. The generator torque disappears, but the wind keeps pushing. The rotor accelerates.",
+    "file": "E13_stops_s0.ogg"
+   },
+   {
+    "text": "Only pitching to feather stops it in time. Watch how fast the speed rises in the first seconds.",
+    "file": "E13_stops_s1.ogg"
+   },
+   {
+    "text": "The thrust can reverse, and the tower swings back. Stopping is also a load case.",
+    "file": "E13_stops_s2.ogg"
+   },
+   {
+    "text": "Now let one pitch drive fail. The asymmetry is severe, and it shows at once in the tilt and yaw moments.",
+    "file": "E13_stops_s3.ogg"
+   }
+  ]
+ },
+ {
+  "key": "E14_nacelle",
+  "title": "14 · Wind at the nacelle sensor",
+  "segments": [
+   {
+    "text": "The wind sensors sit on the nacelle, behind the rotor. They do not measure the free wind.",
+    "file": "E14_nacelle_s0.ogg"
+   },
+   {
+    "text": "The rotor has already slowed the air and set it rotating. The blade roots and the nacelle shed their own wakes past the instruments.",
+    "file": "E14_nacelle_s1.ogg"
+   },
+   {
+    "text": "A correction, the nacelle transfer function, relates what the sensor reads to the free wind. It changes with thrust, yaw error and terrain.",
+    "file": "E14_nacelle_s2.ogg"
+   },
+   {
+    "text": "So a calibrated sensor on the nacelle is still not a weather mast. Keep that in mind whenever a signal says wind speed.",
+    "file": "E14_nacelle_s3.ogg"
+   }
+  ]
+ },
+ {
+  "key": "L99_close",
+  "title": "Closing",
+  "segments": [
+   {
+    "text": "You have followed the chain: wind, angle of attack, force, moment, vibration, and control.",
+    "file": "L99_close_s0.ogg"
+   },
+   {
+    "text": "Before you leave, pick one load and name its source, its frequency in each frame, and what would reduce it. If you can, you have understood it.",
+    "file": "L99_close_s1.ogg"
+   }
+  ]
+ }
+]

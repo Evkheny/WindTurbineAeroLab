@@ -1,0 +1,2 @@
+{"name": "smoke", "base": {"wind": 10.0, "rpm": 8.83, "tmax": 40.0},
+ "vary": {"shear": [-0.2, 0.2], "tower_influence": [true, false]}}

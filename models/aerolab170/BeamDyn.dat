@@ -1,0 +1,94 @@
+--------- BEAMDYN with OpenFAST INPUT FILE -------------------------------------------
+Converted by hawc2ToBeamDyn.py from /Users/pbortolo/work/3_projects/5_IEAtask37/IEA-10.0-198-RWT/hawc2/htc/dlc10_powercurve_wsp08.htc MW          - Offshore Reference Turbine
+---------------------- SIMULATION CONTROL --------------------------------------
+False         Echo            - Echo input data to "<RootName>.ech" (flag)
+True          QuasiStaticInit - Use quasi-static pre-conditioning with centripetal accelerations in initialization? (flag) [dynamic solve onsolve only]
+ 0            rhoinf          - Numerical damping parameter for generalized-alpha integrator
+ 2            quadrature      - Quadrature method: 1=Gaussian; 2=Trapezoidal (switch)
+ 2            refine          - Refinement factor for trapezoidal quadrature (-) [DEFAULT = 1; used only when quadrature=2]
+"DEFAULT"     n_fact          - Factorization frequency for the Jacobian in N-R iteration(-) [DEFAULT = 5]
+"DEFAULT"     DTBeam          - Time step size (s)
+"DEFAULT"     load_retries    - Number of factored load retries before quitting the simulation [DEFAULT = 20]
+"DEFAULT"     NRMax           - Max number of iterations in Newton-Raphson algorithm (-) [DEFAULT = 10]
+"DEFAULT"     stop_tol        - Tolerance for stopping criterion (-) [DEFAULT = 1E-5]
+"DEFAULT"     tngt_stf_fd     - Use finite differenced tangent stiffness matrix? (flag)
+"DEFAULT"     tngt_stf_comp   - Compare analytical finite differenced tangent stiffness matrix? (flag)
+"DEFAULT"     tngt_stf_pert   - Perturbation size for finite differencing (-) [DEFAULT = 1E-6]
+"DEFAULT"     tngt_stf_difftol- Maximum allowable relative difference between analytical and fd tangent stiffness (-); [DEFAULT = 0.1]
+True          RotStates       - Orient states in the rotating frame during linearization? (flag) [used only when linearizing] 
+---------------------- GEOMETRY PARAMETER --------------------------------------
+          1   member_total    - Total number of members (-)
+         50   kp_total        - Total number of key points (-) [must be at least 3]
+     1     50                 - Member number; Number of key points in this member
+		 kp_xr 			 kp_yr 			 kp_zr 		 initial_twist
+		  (m)  			  (m)  			  (m)  		   (deg)
+  0.000000e+00  -0.000000e+00  0.000000e+00  1.200000e+01
+  -8.015672e-03  0.000000e+00  1.696727e+00  1.199980e+01
+  -1.781397e-02  0.000000e+00  3.393556e+00  1.199910e+01
+  -2.940411e-02  0.000000e+00  5.090601e+00  1.199740e+01
+  -4.208491e-02  0.000000e+00  6.787413e+00  1.200620e+01
+  -5.543239e-02  0.000000e+00  8.484097e+00  1.202140e+01
+  -6.957811e-02  0.000000e+00  1.018108e+01  1.177240e+01
+  -8.383219e-02  0.000000e+00  1.187810e+01  1.135010e+01
+  -9.824113e-02  0.000000e+00  1.357503e+01  1.044470e+01
+  -1.126668e-01  0.000000e+00  1.527188e+01  9.398110e+00
+  -1.271570e-01  0.000000e+00  1.696855e+01  8.236790e+00
+  -1.418972e-01  0.000000e+00  1.866523e+01  7.314860e+00
+  -1.566949e-01  0.000000e+00  2.036199e+01  6.489470e+00
+  -1.716448e-01  0.000000e+00  2.205892e+01  5.943570e+00
+  -1.868190e-01  0.000000e+00  2.375577e+01  5.475220e+00
+  -2.022338e-01  0.000000e+00  2.545262e+01  5.089970e+00
+  -2.185242e-01  0.000000e+00  2.714964e+01  4.745900e+00
+  -2.352658e-01  0.000000e+00  2.884665e+01  4.415430e+00
+  -2.539453e-01  0.000000e+00  3.054333e+01  4.109730e+00
+  -2.738741e-01  0.000000e+00  3.224009e+01  3.810500e+00
+  -2.955724e-01  0.000000e+00  3.393694e+01  3.520430e+00
+  -3.200180e-01  0.000000e+00  3.563387e+01  3.224960e+00
+  -3.456743e-01  0.000000e+00  3.733097e+01  2.926540e+00
+  -3.759677e-01  0.000000e+00  3.902782e+01  2.602790e+00
+  -4.076849e-01  0.000000e+00  4.072467e+01  2.270140e+00
+  -4.448753e-01  0.000000e+00  4.242143e+01  1.920560e+00
+  -4.876703e-01  0.000000e+00  4.411819e+01  1.560330e+00
+  -5.329187e-01  0.000000e+00  4.581487e+01  1.194510e+00
+  -5.875476e-01  0.000000e+00  4.751163e+01  8.212400e-01
+  -6.461054e-01  0.000000e+00  4.920856e+01  4.482800e-01
+  -7.129300e-01  0.000000e+00  5.090558e+01  7.682020e-02
+  -7.880885e-01  0.000000e+00  5.260234e+01  -2.885540e-01
+  -8.691335e-01  0.000000e+00  5.429884e+01  -6.496320e-01
+  -9.633254e-01  0.000000e+00  5.599586e+01  -9.925200e-01
+  -1.065174e+00  0.000000e+00  5.769288e+01  -1.327640e+00
+  -1.180918e+00  0.000000e+00  5.938981e+01  -1.641060e+00
+  -1.308512e+00  0.000000e+00  6.108666e+01  -1.936280e+00
+  -1.447158e+00  0.000000e+00  6.278333e+01  -2.214520e+00
+  -1.609444e+00  0.000000e+00  6.447992e+01  -2.451230e+00
+  -1.781311e+00  0.000000e+00  6.617660e+01  -2.671930e+00
+  -1.982319e+00  0.000000e+00  6.787370e+01  -2.846580e+00
+  -2.200100e+00  0.000000e+00  6.957072e+01  -2.992390e+00
+  -2.438523e+00  0.000000e+00  7.126757e+01  -3.102710e+00
+  -2.717713e+00  0.000000e+00  7.296442e+01  -3.132210e+00
+  -3.014365e+00  0.000000e+00  7.466118e+01  -3.124620e+00
+  -3.371669e+00  0.000000e+00  7.635819e+01  -2.963400e+00
+  -3.763759e+00  0.000000e+00  7.805504e+01  -2.679860e+00
+  -4.212762e+00  0.000000e+00  7.975163e+01  -2.196160e+00
+  -4.752563e+00  0.000000e+00  8.144839e+01  -1.226120e+00
+  -5.333217e+00  -0.000000e+00  8.314515e+01  -3.724230e-02
+---------------------- MESH PARAMETER ------------------------------------------
+10                     order_elem  - Order of interpolation (basis) function (-)
+---------------------- MATERIAL PARAMETER --------------------------------------
+"BeamDyn_blade.dat" BldFile     - Name of file containing properties for blade (quoted string)
+---------------------- PITCH ACTUATOR PARAMETERS -------------------------------
+False                  UsePitchAct - Whether a pitch actuator should be used (flag)
+200                    PitchJ      - Pitch actuator inertia (kg-m^2) [used only when UsePitchAct is true]
+20000000.0             PitchK      - Pitch actuator stiffness (kg-m^2/s^2) [used only when UsePitchAct is true]
+500000                 PitchC      - Pitch actuator damping (kg-m^2/s) [used only when UsePitchAct is true]
+---------------------- OUTPUTS -------------------------------------------------
+False                  SumPrint    - Print summary data to "<RootName>.sum" (flag)
+"ES10.3E2"             OutFmt      - Format used for text tabular output, excluding the time channel.
+0                      NNodeOuts   - Number of nodes to output to file [0 - 9] (-)
+0                      OutNd       - Nodes whose values will be output (-)
+                       OutList     - The next line(s) contains a list of output parameters. See OutListParameters.xlsx for a listing of available output channels, (-)
+"RootFxr, RootFyr, RootFzr"
+"RootMxr, RootMyr, RootMzr"
+"TipTDxr, TipTDyr, TipTDzr"
+"TipRDxr, TipRDyr, TipRDzr"
+END of input file (the word "END" must appear in the first 3 columns of this last OutList line)

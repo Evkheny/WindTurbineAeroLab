@@ -1,0 +1,116 @@
+/** Desktop shell: serves the single-file app through a private app:// scheme (no network port). */
+import { app, BrowserWindow, Menu, protocol, shell } from 'electron';
+import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { exportRoute } from '../export.mjs';
+import { initUpdates, checkForUpdates } from './update.mjs';
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const HOME = 'app://lab/index.html';
+const selftest = process.argv.find((a) => a.startsWith('--selftest='))?.slice(11);
+
+protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
+// laptops with two GPUs: ask for the discrete one
+app.commandLine.appendSwitch('force_high_performance_gpu');
+
+async function handle(request) {
+  const url = new URL(request.url);
+  try {
+    if (url.host !== 'lab') return new Response('forbidden', { status: 403 });
+    if (request.method === 'POST') {
+      const out = path.join(app.getPath('videos'), 'AeroLab');
+      return new Response(await exportRoute(url, async () => Buffer.from(await request.arrayBuffer()), out));
+    }
+    const rel = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
+    // only the page itself and the flat narration folder are served
+    if (rel !== 'index.html' && !/^narration\/[\w-]+\.(json|ogg|wav|mp3)$/.test(rel)) return new Response('not found', { status: 404 });
+    const type = { html: 'text/html; charset=utf-8', json: 'application/json', ogg: 'audio/ogg', wav: 'audio/wav', mp3: 'audio/mpeg' }[rel.split('.').pop()];
+    return new Response(await readFile(path.join(root, 'dist', rel)), { headers: { 'content-type': type } });
+  } catch (e) { return new Response(String(e.message || e), { status: 500 }); }
+}
+
+function menu(win) {
+  return Menu.buildFromTemplate([
+    { label: 'File', submenu: [
+      { label: 'Restart laboratory', click: () => win.loadURL(HOME) },
+      { label: 'Export full film (4 min, 30 fps)', click: () => win.loadURL(`${HOME}?export=1&from=0&to=240&fps=30`) },
+      { label: 'Open export folder', click: async () => { const d = path.join(app.getPath('videos'), 'AeroLab'); await mkdir(d, { recursive: true }); await shell.openPath(d); } },
+      { role: 'quit' }] },
+    { label: 'View', submenu: [{ role: 'togglefullscreen' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }] },
+    { label: 'Help', submenu: [
+      { label: `Version ${app.getVersion()}`, enabled: false },
+      { label: 'Check for updates…', click: () => checkForUpdates(true) }] },
+  ]);
+}
+
+/** automated start-up check: load, render a few film instants, save pictures and a report, quit */
+async function runSelftest(win, errors) {
+  const report = { ok: false, errors };
+  try {
+    await mkdir(selftest, { recursive: true });
+    const js = (code) => win.webContents.executeJavaScript(code);
+    const t0 = Date.now();
+    while (!(await js('!!window.__lab?.ready'))) {
+      if (Date.now() - t0 > 120000) throw new Error('timeout waiting for the simulation');
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    report.loadSeconds = (Date.now() - t0) / 1000;
+    for (const t of [10, 150, 239]) {
+      await js(`window.__lab.renderAt(${t}, 1/30, 40)`);
+      await new Promise((r) => setTimeout(r, 600));
+      await writeFile(path.join(selftest, `film_${t}.png`), (await win.webContents.capturePage()).toPNG());
+    }
+    await js(`window.__lab.resume(); window.__lab.setMode('interactive')`);
+    await new Promise((r) => setTimeout(r, 6000));
+    Object.assign(report, await js('({ fps: __lab.stats.fps, quality: __lab.quality, gpu: __lab.gpuName, size: [innerWidth, innerHeight] })'));
+    await writeFile(path.join(selftest, 'interactive.png'), (await win.webContents.capturePage()).toPNG());
+    // audio guide: every listed file must load, and playback must really advance
+    report.guide = await js(`(async () => {
+      const topics = await (await fetch('narration/manifest.json')).json();
+      let loaded = 0, seconds = 0;
+      for (const s of topics.flatMap((t) => t.segments)) {
+        const a = new Audio('narration/' + s.file);
+        await new Promise((ok) => { a.onloadedmetadata = () => { loaded++; seconds += a.duration; ok(); }; a.onerror = ok; });
+      }
+      document.getElementById('guideBtn').click();
+      document.querySelector('.guide-panel select').dispatchEvent(new Event('change'));
+      await new Promise((r) => setTimeout(r, 3000));
+      const button = [...document.querySelectorAll('.guide-bar button')][1].textContent;
+      return { segments: topics.flatMap((t) => t.segments).length, loaded, minutes: seconds / 60, playing: button.includes('Pause') };
+    })()`);
+    await writeFile(path.join(selftest, 'guide.png'), (await win.webContents.capturePage()).toPNG());
+    // experiments screen: one capture per tab
+    await js(`document.querySelector('.guide-bar button:last-of-type').click(); document.getElementById('expBtn').click(); 1`);
+    report.experiments = [];
+    for (let i = 0; i < 4; i++) {
+      await js(`document.querySelectorAll('.exp-tabs button')[${i}].click(); 1`);
+      await new Promise((r) => setTimeout(r, 2500));
+      report.experiments.push(await js(`document.querySelector('.exp-readout').innerText`));
+      await writeFile(path.join(selftest, 'exp' + (i + 1) + '.png'), (await win.webContents.capturePage()).toPNG());
+    }
+    report.ok = errors.length === 0 && report.guide.playing && report.guide.loaded === report.guide.segments;
+  } catch (e) { errors.push(String(e.message || e)); }
+  await writeFile(path.join(selftest, 'selftest.json'), JSON.stringify(report, null, 2));
+  app.exit(report.ok ? 0 : 1);
+}
+
+app.whenReady().then(() => {
+  protocol.handle('app', handle);
+  const win = new BrowserWindow({
+    width: 1600, height: 900, minWidth: 1100, minHeight: 650, backgroundColor: '#050b16', autoHideMenuBar: false,
+    title: 'Wind Turbine Aerodynamics Lab',
+    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: !selftest },
+  });
+  Menu.setApplicationMenu(menu(win));
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('app://lab/')) e.preventDefault(); });
+  const errors = [];
+  win.webContents.on('console-message', (e) => { if (e.level === 'error') errors.push(e.message); });
+  win.webContents.on('render-process-gone', (_e, d) => errors.push(`renderer gone: ${d.reason}`));
+  if (!selftest) win.maximize();
+  win.loadURL(HOME);
+  if (selftest) runSelftest(win, errors);
+  else initUpdates(win);
+});
+app.on('window-all-closed', () => app.quit());

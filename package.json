@@ -1,0 +1,103 @@
+{
+  "name": "wind-turbine-aero-lab",
+  "private": true,
+  "version": "1.4.0",
+  "type": "module",
+  "devDependencies": {
+    "@fontsource/inter": "^5.3.2",
+    "@fontsource/jetbrains-mono": "^5.3.1",
+    "@types/three": "^0.180.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "three": "^0.180.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vite-plugin-singlefile": "^2.3.4",
+    "vitest": "^5.1.2"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -p . && vite build",
+    "test": "vitest run",
+    "start": "node server.mjs",
+    "desktop": "electron .",
+    "installer": "npm run build && electron-builder --win nsis --x64 --publish never"
+  },
+  "main": "electron/main.mjs",
+  "description": "Offline laboratory for wind turbine aerodynamics and aeroelasticity",
+  "author": "AeroLab",
+  "build": {
+    "appId": "local.aerolab.windturbine",
+    "productName": "Wind Turbine Aerodynamics Lab",
+    "directories": {
+      "output": "release",
+      "buildResources": "build-res"
+    },
+    "files": [
+      "electron/**",
+      "dist/**",
+      "export.mjs",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "THIRD_PARTY_LICENSES.md",
+        "to": "licenses/THIRD_PARTY_LICENSES.md"
+      },
+      {
+        "from": "licenses/IEA-15-240-RWT_LICENSE.txt",
+        "to": "licenses/IEA-15-240-RWT_LICENSE.txt"
+      },
+      {
+        "from": "node_modules/three/LICENSE",
+        "to": "licenses/three_LICENSE.txt"
+      },
+      {
+        "from": "node_modules/@fontsource/inter/LICENSE",
+        "to": "licenses/inter_LICENSE.txt"
+      },
+      {
+        "from": "node_modules/@fontsource/jetbrains-mono/LICENSE",
+        "to": "licenses/jetbrains-mono_LICENSE.txt"
+      },
+      {
+        "from": "USER_GUIDE.md",
+        "to": "USER_GUIDE.md"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build-res/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "AeroLab-Setup-${version}.${ext}",
+      "shortcutName": "Aerodynamics Lab"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "Evkheny",
+        "repo": "WindTurbineAeroLab",
+        "releaseType": "release"
+      }
+    ]
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Evkheny/WindTurbineAeroLab.git"
+  }
+}
