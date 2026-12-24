@@ -21,6 +21,12 @@ jobs:
         shell: bash
         run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
       - run: npm run build
-      - run: npx electron-builder --win nsis --x64 --publish always
+      - run: npx electron-builder --win nsis --x64 --publish never
+      # one single release holding the three files the updater needs
+      - name: Publish the release
+        shell: bash
+        run: |
+          gh release create "$GITHUB_REF_NAME" --title "${GITHUB_REF_NAME#v}" --notes "See CHANGELOG.md." \
+            release/AeroLab-Setup-*.exe release/AeroLab-Setup-*.exe.blockmap release/latest.yml
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

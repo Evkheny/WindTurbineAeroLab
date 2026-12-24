@@ -28,3 +28,6 @@
 ## 1.4.0 — 2026-12-24
 - Updates from inside the application (GitHub releases), with confirmation before download and install.
 - Menu bar visible, with Help > Check for updates. First public release of the code.
+
+## 1.4.1 — 2026-12-24
+- Release publishing fixed (one release with all the files). No change in the application.
