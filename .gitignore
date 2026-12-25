@@ -47,10 +47,13 @@ __pycache__/
 models/_iea10_reference/
 data/external/
 cases/
-results/
+/results/*
+!/results/f2/
+/results/f2/*
 assets/
 release/
 dist/
 exports/
 .claude/
 tools/openfast/
+!/results/f2/power_curve.json
