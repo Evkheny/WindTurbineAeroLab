@@ -206,6 +206,11 @@ export class App {
     return new Promise((res) => { this.workers.set(id, res); this.worker.postMessage({ id, params }); });
   }
 
+  /** live laboratory, drawn instead of the film while it is active */
+  live: { active: boolean; tick(real: number): void } | null = null;
+  resumeView() { if (this.ready) this.setMode(this.mode); }
+  startLoop() { this.renderer.setAnimationLoop(() => this.tick()); }
+
   async start() {
     this.ui.busy(true);
     const [nom, st] = [await this.solve(scenario('nominal').params), await this.solve(scenario('stall').params)];
@@ -217,7 +222,8 @@ export class App {
     this.resetCamera();
     this.setMode('cinematic');
     this.ready = true;
-    this.renderer.setAnimationLoop(() => this.tick());
+    if (this.live?.active) this.controls.enabled = false;
+    this.startLoop();
     const q = new URLSearchParams(location.search);
     if (q.has('export')) void this.exportFilm(Number(q.get('from') ?? 0), Number(q.get('to') ?? TOTAL), Number(q.get('fps') ?? 30));
   }
@@ -440,6 +446,8 @@ export class App {
     const real = Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
     if (this.exporting) return;
+    if (this.live?.active) { this.live.tick(real); this.measure(real); return; }
+    if (!this.data) return;
     this.frame(real);
     this.measure(real);
   }

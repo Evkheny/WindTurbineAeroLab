@@ -57,3 +57,23 @@ Lecturas y límites:
   demostrados en ese hardware.
 - El heap JS no incluye memoria de GPU ni del proceso; no se ha medido el límite de 2 GB ni fugas en sesiones largas.
 - Al cargar hay unos segundos de cálculo de dos simulaciones.
+
+## Laboratorio en vivo frente a OpenFAST (1.5.0)
+
+Verificación numérica contra los casos de F2 y F3 (`tools/live_check.ts`), **no validación experimental**.
+
+| Magnitud | Diferencia con OpenFAST |
+|---|---|
+| Potencia, 5–24 m/s | −2.5 a +3.7 % |
+| Empuje, 5–24 m/s | −1.3 a +4.9 % |
+| Momento de raíz fuera del plano | hasta +4.5 % (≤15 m/s), +9.7 % a 20 m/s, +16.7 % a 24 m/s |
+| Flecha de punta | menos de 0.5 m |
+| 1P en el plano | alrededor del 1 % |
+| 1P fuera del plano, sin shear y con peso | 561 frente a 406 kNm (+38 %); con shear 0.2, 987 frente a 1015 |
+| 3P en tilt y yaw | alrededor del 15 %; el 6P sale más bajo (31–33 frente a 50–53 kNm en tilt) |
+| Tilt medio | diferencias de 300–500 kNm cuando actúa el peso |
+| Distancia punta–torre | unos 5 m mayor, porque incluye 5.3 m de prebend y los casos de OpenFAST usan pala recta |
+| Efecto de shear −0.2 en vez de +0.2 | −1.9 m (OpenFAST −1.9 m) |
+
+Las relaciones entre cantidades de cada ficha, el arrastre y que nada dibujado quede sin ficha se comprueban en
+`tests/live.test.ts` y `tests/live_cards.test.ts`. Respuesta medida de un cambio a la pantalla: 31–64 ms, 30 FPS en el panel del navegador.

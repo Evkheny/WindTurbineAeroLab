@@ -73,3 +73,16 @@ No hay controlador dinámico. IPC: offsets fijos por pala; la inducción usa el 
 El flujo alrededor del perfil combina un método de paneles (Hess–Smith) con un modelo procedural de
 separación y vórtices; no resuelve Navier–Stokes. El mapa de presión, los vórtices de punta y las
 partículas son ilustrativos. No hay análisis de flutter ni se afirma que exista.
+
+## Laboratorio en vivo (1.5.0)
+
+Modelo de 170 m (`src/data/live170.json`), paso 0.01 s, 30 secciones por pala, dos turbinas a la vez (actual y referencia).
+
+- BEM por pala con pérdida de punta y raíz, inflow dinámico (Øye), corrección por desalineación, dynamic stall
+  y flujo potencial alrededor de la torre. Flexión de pala (3 modos), torre (modos longitudinal y lateral) y tren de dos masas.
+- Controlador **genérico**: par óptimo por debajo de nominal, PI de pitch con ganancias programadas por encima.
+  No representa el de ninguna máquina comercial.
+- El viento que llega al rotor sigue al mando a 2 m/s por segundo como máximo: es una simplificación para no simular un escalón imposible.
+- En pausa, un cambio se calcula con la pala fija hasta el nuevo equilibrio ("blade held").
+- **No incluye:** torsión de pala ni flutter, IPC, ruido estructural, estela de otra turbina ni efecto de la góndola.
+- El aire dibujado alrededor de la sección es ilustrativo.

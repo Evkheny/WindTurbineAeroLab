@@ -31,3 +31,10 @@
 
 ## 1.4.1 — 2026-12-24
 - Release publishing fixed (one release with all the files). No change in the application.
+
+## 1.5.0 — 2026-12-25
+- **Live laboratory** (opens first): the 170 m model is calculated while you watch and answers to your hand.
+  Drag the wind, both shear profiles, the direction, the rotor speed, the pitch and the sides of the velocity triangle.
+- Click anything drawn to open its card; right-click for its options; reference turbine, cause chain, undo, one-minute rewind.
+- Professor: two guided tours, comments and "Explain". New sentences are text only until they are recorded.
+- The film, analysis and experiments screens are one button away.

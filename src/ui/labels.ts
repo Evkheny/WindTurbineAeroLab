@@ -15,6 +15,7 @@ export class Labels {
   private make(id: string) {
     const div = document.createElement('div');
     div.className = 'label';
+    div.dataset.id = id;
     const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
     const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
     dot.setAttribute('r', '2.5');

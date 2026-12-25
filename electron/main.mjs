@@ -46,11 +46,34 @@ function menu(win) {
 
 /** automated start-up check: load, render a few film instants, save pictures and a report, quit */
 async function runSelftest(win, errors) {
-  const report = { ok: false, errors };
+  const report = { ok: false, errors }, innerCenter = [win.getContentSize()[0] / 2, win.getContentSize()[1] / 2];
   try {
     await mkdir(selftest, { recursive: true });
     const js = (code) => win.webContents.executeJavaScript(code);
-    const t0 = Date.now();
+    const t0 = Date.now(), pause = (ms) => new Promise((r) => setTimeout(r, ms)), shot = async (n) => writeFile(path.join(selftest, n), (await win.webContents.capturePage()).toPNG());
+    // live laboratory: opens first, and answers to real mouse events
+    while (!(await js('!!window.__lab?.live?.active')) && Date.now() - t0 < 60000) await pause(100);
+    const live = report.live = { openSeconds: (Date.now() - t0) / 1000 };
+    await pause(4000); await shot('live_rotor.png');
+    const mouse = (type, x, y, button = 'left') => win.webContents.sendInputEvent({ type, x: Math.round(x), y: Math.round(y), button, clickCount: type === 'mouseMove' ? 0 : 1 });
+    const handle = (name) => js(`(() => { const h = [...document.querySelectorAll('.lv-handle')].find((e) => e.style.display !== 'none' && e.dataset.tip.startsWith('${name}')).getBoundingClientRect(); return [h.x + h.width / 2, h.y + h.height / 2]; })()`);
+    await js(`__lab.live.go('section'); __lab.live.hold('speed'); 1`); await pause(3000);
+    const [x, y] = await handle('Wind speed');
+    live.windBefore = await js('__lab.live.ses.p.wind');
+    mouse('mouseMove', x, y); mouse('mouseDown', x, y);
+    for (let k = 1; k <= 15; k++) { mouse('mouseMove', x, y + 5 * k); await pause(30); }
+    mouse('mouseUp', x, y + 75); await pause(7000);
+    Object.assign(live, await js(`({ windAfter: __lab.live.ses.p.wind, attached: __lab.live.ses.stats((f) => f[__lab.live.sepIndex()]).min, fps: __lab.stats.fps })`));
+    await shot('live_section.png');
+    const l = await js(`(() => { const r = document.querySelector('.label[data-id^="lift"]').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+    mouse('mouseMove', ...l); mouse('mouseDown', ...l); mouse('mouseUp', ...l); await pause(500);
+    live.card = await js(`document.querySelector('.lv-card h3')?.innerText ?? ''`);
+    mouse('mouseMove', innerCenter[0], innerCenter[1]); mouse('mouseDown', ...innerCenter, 'right'); mouse('mouseUp', ...innerCenter, 'right'); await pause(500);
+    live.menu = await js(`document.querySelectorAll('.lv-menu button').length`);
+    await shot('live_card.png');
+    live.withoutCard = (await js('__lab.live.report()')).filter((d) => !d.name).length;
+    live.ok = live.windAfter > live.windBefore + 2 && live.attached < 0.8 && live.card.startsWith('Lift') && live.menu > 3 && live.withoutCard === 0;
+    await js('__lab.live.close(); 1');
     while (!(await js('!!window.__lab?.ready'))) {
       if (Date.now() - t0 > 120000) throw new Error('timeout waiting for the simulation');
       await new Promise((r) => setTimeout(r, 500));
@@ -89,7 +112,7 @@ async function runSelftest(win, errors) {
       report.experiments.push(await js(`document.querySelector('.exp-readout').innerText`));
       await writeFile(path.join(selftest, 'exp' + (i + 1) + '.png'), (await win.webContents.capturePage()).toPNG());
     }
-    report.ok = errors.length === 0 && report.guide.playing && report.guide.loaded === report.guide.segments;
+    report.ok = errors.length === 0 && report.live.ok && report.guide.playing && report.guide.loaded === report.guide.segments;
   } catch (e) { errors.push(String(e.message || e)); }
   await writeFile(path.join(selftest, 'selftest.json'), JSON.stringify(report, null, 2));
   app.exit(report.ok ? 0 : 1);

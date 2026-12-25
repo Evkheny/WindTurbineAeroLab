@@ -126,7 +126,7 @@ export class Blade {
 }
 
 /** loft of superellipse cross-sections along x */
-function loft(st: { x: number; w: number; h: number; y: number }[], n = 48, e = 4): THREE.BufferGeometry {
+export function loft(st: { x: number; w: number; h: number; y: number }[], n = 48, e = 4): THREE.BufferGeometry {
   const pos: number[] = [], idx: number[] = [];
   for (const s of st)
     for (let j = 0; j < n; j++) {

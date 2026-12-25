@@ -2,6 +2,20 @@
 
 La interfaz está en inglés.
 
+## Laboratorio en vivo (pantalla inicial)
+
+- **Arrastra los aros blancos**: viento, dirección, shear vertical y lateral, velocidad de rotor, pitch y los lados del triángulo.
+  Mayús = ajuste fino; doble clic = valor inicial. Arrastrar rotor o pitch desconecta el controlador.
+- **Clic** en cualquier flecha, ángulo, curva, pieza o nombre: su ficha. Mayús+clic: segunda ficha para comparar.
+- **Botón derecho**: opciones de lo que haya debajo (fuerzas, coeficientes, momentos, colores, gráficas, explicar, aislar).
+- **Doble clic en una pala**: vuela a esa sección. Rueda = zoom, botón izquierdo = girar, botón central = desplazar.
+- **What is held**: qué se mantiene fijo (controlador, velocidad o relación de punta). Cambia por completo el resultado.
+- **What changed?**: la cadena causa–efecto; en naranja, el valor anterior. *Compare from here* fija una referencia nueva.
+- **Barra de tiempo**: vuelve hasta un minuto atrás; si cambias algo, continúa desde ese instante.
+- **Guided tour**: el profesor explica la pantalla. *Elements* (Ctrl+F): buscador de todo lo que se puede consultar.
+- Teclas: Espacio, Ctrl+Z, ← →, 1 2 3, H, Esc.
+- *Film · Analysis · Experiments* lleva a las demás pantallas; *Live laboratory* vuelve.
+
 ## Modos
 
 - **Cinematic**: película de 4:00 en 9 escenas. Pausa, barra de tiempo, botones 1–9, velocidad.
