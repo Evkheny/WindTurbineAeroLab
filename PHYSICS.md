@@ -86,3 +86,15 @@ Modelo de 170 m (`src/data/live170.json`), paso 0.01 s, 30 secciones por pala, d
 - En pausa, un cambio se calcula con la pala fija hasta el nuevo equilibrio ("blade held").
 - **No incluye:** torsión de pala ni flutter, IPC, ruido estructural, estela de otra turbina ni efecto de la góndola.
 - El aire dibujado alrededor de la sección es ilustrativo.
+
+## Interior de la máquina (1.6.0)
+
+Las formas son genéricas. Una sola lista de cotas y dientes (`src/data/machine.json`) alimenta el dibujo y el cálculo (`src/live/machine.ts`).
+
+- **Multiplicadora:** dos etapas planetarias (corona fija) y una paralela. i = (1+112/26)·(1+134/28)·(95/23) = 126,84. Los números de dientes son una elección propia que cumple la condición de montaje; la arquitectura sigue la de la multiplicadora pública de Nejad et al. (2016). Sin pérdidas en engranajes: todas se cuentan en el generador.
+- **Reacción de la carcasa:** Q·(1+1/i), repartida como par de fuerzas en dos brazos separados 4,4 m.
+- **Rodamientos principales:** eje rígido sobre dos apoyos; el trasero toma la fuerza axial. No incluye el peso del eje ni de la multiplicadora, ni vida a fatiga.
+- **Pitch:** biela–manivela; fuerza = −momento sobre el eje de pala / brazo. Sin fricción del rodamiento, que en una máquina real es una parte grande. Sin torsión de pala.
+- **Generador:** deslizamiento con red de 50 Hz y seis polos (supuestos); Ps = Pe/(1−s), Pr = −s·Ps. No modela la desconexión lejos del sincronismo.
+- **Yaw:** momento en la cabeza de torre repartido por igual entre ocho piñones; velocidad de giro ilustrativa.
+- **Parada de emergencia:** par del generador nulo y palas a 88°.

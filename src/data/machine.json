@@ -1,0 +1,18 @@
+{
+  "_source": "Illustrative machine layout, written for this laboratory. Architecture (two planetary stages, one parallel stage, two main bearings, torque arms) after the public 5 MW reference gearbox of Nejad, Guo, Gao and Moan (2016). Tooth counts are ours: chosen so that three equally spaced planets can be assembled and the total ratio is 1120/8.83. Not a dimensioned design and not a commercial product.",
+  "gear": {
+    "stage1": { "sun": 26, "planet": 43, "ring": 112, "ringRadius": 1.25, "x": 8.6, "width": 0.7 },
+    "stage2": { "sun": 28, "planet": 53, "ring": 134, "ringRadius": 0.85, "x": 9.92, "width": 0.46 },
+    "stage3": { "pinion": 23, "wheel": 95, "centre": 0.85, "x": 10.85, "width": 0.4, "helixDeg": 10 }
+  },
+  "planets": 3,
+  "bearing1X": 3.9,
+  "bearing2X": 6.7,
+  "cageRatio": 0.43,
+  "torqueArmSpan": 4.4,
+  "armX": 8.07,
+  "gridHz": 50,
+  "poles": 6,
+  "pitchCylinder": { "crank": 0.85, "trunnion": [-1.75, 1.5, -0.68], "eyeDeg": 225 },
+  "yaw": { "motors": 8, "ring": 180, "pinion": 15, "ringRadius": 1.89, "rateDegS": 0.4, "firstDeg": 22.5 }
+}

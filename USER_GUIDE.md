@@ -95,3 +95,12 @@ in the installed application and with START.bat, not when the HTML file is opene
 ## Experiments
 Button "Experiments" (top bar): four tabs with precalculated OpenFAST results. Change one setting and compare with
 the grey reference. "Explain" plays the narration of the tab.
+
+## Dentro de la máquina (1.6.0)
+
+- **Hub** y **Nacelle** en la barra superior, o doble clic sobre el buje o la góndola en la vista Rotor.
+- **Open the housing** mueve el plano de corte; **Take it apart** separa las piezas.
+- **Loads inside the machine** dibuja las fuerzas en ejes, rodamientos, brazos de par y cilindro de pitch, con escala fija (se lee en la ficha).
+- Clic en una pieza: ficha. Botón derecho: acercarse, girar despacio, bloquear un cilindro, parar u orientar, según la pieza.
+- **Emergency stop** lleva las tres palas a bandera; **Turn the nacelle to the wind** corrige el error de orientación a 0,4 °/s.
+- Formas y dimensiones son ilustrativas. Los sónicos no muestran lectura porque el flujo detrás del rotor aún no está calculado.

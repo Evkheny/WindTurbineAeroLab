@@ -50,3 +50,4 @@ body.live #app,body.live #labels,body.live .guide-panel{display:none!important}
 #live .panel[hidden],#live [hidden]{display:none!important}
 #live.quiet>.panel,#live.quiet .lv-handle{opacity:0;pointer-events:none}
 @media (max-width:1280px){.lv-chain .opt{display:none}.lv-right{width:290px}.lv-prof{right:310px}.lv-legend{right:310px}}
+.lv-wide { display: block; width: 100%; margin: 6px 0 0; }

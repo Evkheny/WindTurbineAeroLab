@@ -77,3 +77,10 @@ Verificación numérica contra los casos de F2 y F3 (`tools/live_check.ts`), **n
 
 Las relaciones entre cantidades de cada ficha, el arrastre y que nada dibujado quede sin ficha se comprueban en
 `tests/live.test.ts` y `tests/live_cards.test.ts`. Respuesta medida de un cambio a la pantalla: 31–64 ms, 30 FPS en el panel del navegador.
+
+## Interior de la máquina (1.6.0)
+
+Verificación numérica, no validación: no se ha comparado con medidas ni con otro programa de trenes de potencia.
+
+- 51 pruebas automáticas superadas (2026-12-26). Las nuevas comprueban: relación de transmisión y montaje de planetas, dientes engranados en cualquier ángulo, misma potencia en todos los ejes, equilibrio de carcasa y rodamientos, fuerza en el buje = empuje + peso, el vástago dentro del cilindro de 0° a 88°, parada de emergencia (también con una pala bloqueada) y yaw.
+- Ejecutable con ratón real, en este portátil, ventana de 1522 × 838: 60 FPS en Hub y Nacelle con NVIDIA RTX 1000 Ada (Cinematic) y 60 FPS con la Intel Graphics integrada (Balanced). No medido en Iris Xe ni en Windows 10.

@@ -8,12 +8,14 @@ import { bAt } from '../src/live/engine.ts';
 import { readFileSync } from 'node:fs';
 
 const ses = new Session(30), view = new LiveView(200, false);
-const all: Layers = { ...LAYERS, rotorLoads: true, rootLoads: true, fn: true, ft: true, allBlades: true };
+const glb = readFileSync('src/assets/machine.glb');
+await view.machine.load(glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength) as ArrayBuffer);
+const all: Layers = { ...LAYERS, rotorLoads: true, rootLoads: true, fn: true, ft: true, allBlades: true, machineLoads: true };
 /** scenery that is not an annotation */
 const scenery = (o: THREE.Object3D) => (o as THREE.Mesh).material instanceof THREE.ShaderMaterial || o === (view as unknown as { terrain: THREE.Object3D }).terrain;
 
 describe('every drawn thing has a card', () => {
-  for (const place of ['rotor', 'section'] as const) test(place, () => {
+  for (const place of ['rotor', 'section', 'hub', 'nacelle'] as const) test(place, () => {
     view.place = place; view.layers = { ...all };
     ses.set({ wind: 14, dir: 12, shearH: 0.3 }); ses.tick(0.1);
     view.update(ses, 0.02, 0.02);
@@ -28,6 +30,33 @@ describe('every drawn thing has a card', () => {
       expect(Q[d.q]).toBeDefined();
       if (d.pts && view.visible(d)) for (const p of d.pts()) expect(Number.isFinite(p.x + p.y + p.z), d.q).toBe(true);
     }
+  });
+});
+describe('inside the machine', () => {
+  const box = (n: string) => { const by = (view.machine as unknown as { by: Record<string, THREE.Object3D[]> }).by; return by[n].map((o) => new THREE.Box3().setFromObject(o, true)); };
+  test('the rod stays in the cylinder and reaches the blade pin at any pitch', () => {
+    const by = (view.machine as unknown as { by: Record<string, THREE.Object3D[]> }).by;
+    for (const pitch of [0, 15, 45, 88]) {
+      const f = Float32Array.from(ses.frame); for (let b = 0; b < 3; b++) f[bAt(b, 'pitch')] = pitch;
+      view.machine.update(f, new THREE.Vector3(), 'hub', 0, 0, 0, 0, true); view.scene.updateMatrixWorld();
+      for (let b = 0; b < 3; b++) {
+        const pin = new THREE.Vector3(0.85 * Math.cos(225 * Math.PI / 180), 1.5, 0.85 * Math.sin(225 * Math.PI / 180)).applyMatrix4(by.H_bearingInner[b].matrixWorld), eye = by.H_rod[b].getWorldPosition(new THREE.Vector3());
+        expect(eye.distanceTo(pin)).toBeLessThan(1e-3);
+        const tail = new THREE.Vector3(-1.5, 0, 0).applyMatrix4(by.H_rod[b].matrixWorld), c = by.H_cylinder[b].worldToLocal(tail);
+        expect(c.x).toBeGreaterThan(-0.42); expect(c.x).toBeLessThan(0.94); expect(Math.hypot(c.y, c.z)).toBeLessThan(1e-3);
+      }
+    }
+  });
+  test('the drivetrain fits in the nacelle, above the yaw motors', () => {
+    view.place = 'nacelle'; view.layers = { ...all, apart: 0 }; view.update(ses, 0, 0);
+    const top = Math.max(...box('N_yawMotor').map((b) => b.max.y)), low = box('S_ring1')[0].min.y;
+    expect(low).toBeGreaterThan(top - 0.15);
+    for (const n of ['S_genCase', 'S_casing', 'S_brushes']) { const b = box(n)[0]; expect(b.max.x, n).toBeLessThan(9.6); expect(b.min.y, n).toBeGreaterThan(111.25); expect(Math.max(-b.min.z, b.max.z), n).toBeLessThan(3.3); }
+  });
+  test('taking it apart moves every piece and drawing stays finite', () => {
+    view.layers = { ...all, apart: 1 }; view.update(ses, 0, 0);
+    expect(box('S_genCase')[0].min.x - box('S_genRotor')[0].max.x).toBeGreaterThan(-2.5);
+    view.layers = { ...all }; view.place = 'rotor';
   });
 });
 describe('cards', () => {

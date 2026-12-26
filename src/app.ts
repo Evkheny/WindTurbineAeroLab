@@ -446,6 +446,7 @@ export class App {
     const real = Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
     if (this.exporting) return;
+    if (this.resizeNext) { this.resizeNext = false; this.resize(); } // before drawing: a resize clears the canvas
     if (this.live?.active) { this.live.tick(real); this.measure(real); return; }
     if (!this.data) return;
     this.frame(real);
@@ -694,6 +695,7 @@ export class App {
     this.labels.update(out, this.camera, innerWidth, innerHeight, avoid);
   }
 
+  private resizeNext = false;
   private measure(real: number) {
     this.acc.push(real);
     this.stats.calls = this.renderer.info.render.calls;
@@ -705,8 +707,8 @@ export class App {
     this.acc = [];
     // adaptive resolution
     if (document.visibilityState === 'visible' && this.stats.fps > 3) {
-      if (this.stats.fps < 27 && this.renderScale > 0.55) { this.renderScale = Math.max(0.55, this.renderScale - 0.12); this.resize(); }
-      else if (this.stats.fps > 52 && this.renderScale < 1) { this.renderScale = Math.min(1, this.renderScale + 0.08); this.resize(); }
+      if (this.stats.fps < 27 && this.renderScale > 0.55) { this.renderScale = Math.max(0.55, this.renderScale - 0.12); this.resizeNext = true; }
+      else if (this.stats.fps > 52 && this.renderScale < 1) { this.renderScale = Math.min(1, this.renderScale + 0.08); this.resizeNext = true; }
     }
   }
 

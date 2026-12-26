@@ -1,9 +1,11 @@
 /** Running experiment: live turbine, "before" turbine, one minute of history, undo and rewind. No drawing here. */
+import layout from '../data/machine.json' with { type: 'json' };
 import { Engine, LIVE_DEFAULTS, FRAME, FRAME_DT, rAt, bAt, type LiveParams } from './engine.ts';
 
 export const LIMITS = {
   wind: [3, 25], dir: [-40, 40], shear: [-0.4, 0.5], shearH: [-0.6, 0.6], veer: [-20, 20], ti: [0, 0.25], rpm: [2, 12], tsr: [3, 12], pitch: [-3, 30],
 } as const;
+const YAW_RATE = layout.yaw.rateDegS;
 export type NumKey = keyof typeof LIMITS;
 
 const HIST = Math.round(60 / FRAME_DT), SNAP = Math.round(2 / FRAME_DT), BINS = 72;
@@ -45,6 +47,10 @@ export class Session {
   /** seconds of held-blade settling still to run after a change made while paused */
   settle = 0;
   version = 0;
+  /** nacelle turned since the start [deg, towards the right looking downwind], and whether it is following the wind */
+  heading = 0;
+  aligning = false;
+  yawRate = 0;
   private acc = 0;
   private snaps: { n: number; s: ReturnType<Engine['snapshot']>; p: LiveParams }[] = [];
   private pAt: LiveParams[] = new Array(HIST);
@@ -56,6 +62,14 @@ export class Session {
     this.before.restore(this.live.snapshot());
     // fill one revolution so averages exist from the first picture
     this.advance(Math.round(8 / FRAME_DT));
+    this.steady = this.live.snapshot();
+  }
+  private steady: ReturnType<Engine['snapshot']>;
+  /** back to the settled machine of the start, without waiting for the rotor to speed up again */
+  fresh() {
+    this.back = -1; this.reset();
+    this.live.restore(this.steady); this.before.restore(this.steady);
+    this.advance(1);
   }
   get p() { return this.live.p; }
   get frame() { return this.back >= 0 ? this.now.at(this.back) : this.now.at(this.now.n - 1); }
@@ -91,7 +105,17 @@ export class Session {
     this.acc += real * this.rate / FRAME_DT;
     const n = Math.min(12, Math.floor(this.acc));
     this.acc = Math.min(1, this.acc - Math.floor(this.acc));
+    this.yaw(n * FRAME_DT);
     this.advance(n);
+  }
+  /** the nacelle turns slowly towards the wind: what the rotor feels is the angle between both */
+  private yaw(dt: number) {
+    const d = this.live.p.dir;
+    this.yawRate = 0;
+    if (!this.aligning || !dt) return;
+    if (Math.abs(d) < 1e-3) { this.aligning = false; return; }
+    const step = Math.sign(d) * Math.min(Math.abs(d), YAW_RATE * dt);
+    this.live.p = { ...this.live.p, dir: d - step }; this.heading += step; this.yawRate = step / dt; this.changed = true;
   }
   private hold(on: boolean) {
     if (this.live.p.holdAzimuth !== on) { this.live.p = { ...this.live.p, holdAzimuth: on }; this.before.p = { ...this.before.p, holdAzimuth: on }; }
@@ -126,7 +150,7 @@ export class Session {
     this.old.buf.set(this.now.buf); this.old.bin.set(this.now.bin); this.old.has.set(this.now.has); this.old.n = this.now.n;
     this.changed = false; this.version++;
   }
-  reset() { this.set({ ...LIVE_DEFAULTS }); this.changed = false; this.before.p = { ...LIVE_DEFAULTS }; this.version++; }
+  reset() { this.aligning = false; this.set({ ...LIVE_DEFAULTS }); this.changed = false; this.before.p = { ...LIVE_DEFAULTS }; this.version++; }
 
   /** look at an earlier instant, seconds relative to the present (0 = present) */
   look(seconds: number) {

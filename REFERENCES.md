@@ -16,3 +16,5 @@ No significa que se haya leído el texto completo.
 | Hess, J.L., Smith, A.M.O. (1967). Calculation of potential flow about arbitrary bodies | Método de paneles | Sin verificar |
 
 Datos: https://github.com/IEAWindTask37/IEA-15-240-RWT (commit 28ae083).
+
+- Nejad, A. R.; Guo, Y.; Gao, Z.; Moan, T. (2016). *Development of a 5 MW reference gearbox for offshore wind turbines*. Wind Energy 19(6). https://www.osti.gov/biblio/1249412 — solo la arquitectura (dos etapas planetarias y una paralela). No se pudo leer la tabla de dientes; los del laboratorio son propios.

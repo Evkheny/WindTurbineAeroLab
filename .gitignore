@@ -38,6 +38,8 @@
 !/tools/*.py
 !/tools/*.ts
 !/tools/*.cjs
+!/tools/*.mjs
+!/tools/blender_src/*.py
 # never, even inside an allowed folder
 node_modules/
 .venv/
@@ -50,10 +52,11 @@ cases/
 /results/*
 !/results/f2/
 /results/f2/*
-assets/
+/assets/
 release/
 dist/
 exports/
 .claude/
 tools/openfast/
+tools/blender/
 !/results/f2/power_curve.json

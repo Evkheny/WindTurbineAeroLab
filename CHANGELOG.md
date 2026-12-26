@@ -38,3 +38,11 @@
 - Click anything drawn to open its card; right-click for its options; reference turbine, cause chain, undo, one-minute rewind.
 - Professor: two guided tours, comments and "Explain". New sentences are text only until they are recorded.
 - The film, analysis and experiments screens are one button away.
+
+## 1.6.0 — 2026-12-26
+- Interior de la máquina en vivo: nuevos lugares **Hub** y **Nacelle**, modelados con Blender (`tools/blender_src/machine.py`).
+- Buje: cilindro de pitch por pala, rodamientos, acumuladores, válvulas. Nacelle: eje, dos rodamientos principales, multiplicadora, freno, generador doblemente alimentado, yaw con ocho motores, sónicos.
+- Corte de carcasas, despiece, cargas sobre el eje, parada de emergencia, bloqueo de un cilindro de pitch y orientación al viento.
+- Fichas, menús, gráficas y dos visitas guiadas nuevas (texto, sin voz todavía).
+- Velocidad 0.02× para ver girar los ejes rápidos.
+- Corregido: un fotograma en negro cada vez que cambiaba la resolución automática.

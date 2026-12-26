@@ -39,3 +39,8 @@ FFmpeg no se distribuye con el proyecto; su licencia (LGPL/GPL) depende de la co
 
 ## Updater
 - electron-updater 6.8.11 (MIT), part of electron-builder.
+
+## Modelado del interior (solo desarrollo)
+
+- Blender 4.5 LTS (GPL): genera las piezas; no se distribuye con la aplicación.
+- glTF Transform 4.5 (MIT): compresión. El descodificador meshoptimizer (MIT) sí va dentro de la aplicación, a través de three.js.

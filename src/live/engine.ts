@@ -23,19 +23,23 @@ export interface LiveParams {
   tower: boolean; gravity: boolean; stall: boolean; inflow: boolean; flexBlades: boolean; flexTower: boolean;
   /** blade position held while the flow still sees the rotor speed (teaching mode) */
   holdAzimuth: boolean;
+  /** emergency stop: no generator torque, all blades to feather */
+  stop: boolean;
+  /** blade whose pitch does not move, or -1 */
+  stuck: number;
 }
 export const LIVE_DEFAULTS: LiveParams = {
   wind: 9, dir: 0, shear: 0.2, shearH: 0, veer: 0, ti: 0, wake: false, wakeZ: 0.5, wakeY: 0,
   hold: 'controller', rpm: M170.ratedRpm, tsr: M170.tsrOpt, pitch: 0, ipc: [0, 0, 0],
-  tower: true, gravity: true, stall: true, inflow: true, flexBlades: true, flexTower: true, holdAzimuth: false,
+  tower: true, gravity: true, stall: true, inflow: true, flexBlades: true, flexTower: true, holdAzimuth: false, stop: false, stuck: -1,
 };
 
 /** channels per blade station */
 export const SCH = ['U', 'Wn', 'Wt', 'Vs', 'Vn', 'Vt', 'Vrel', 'phi', 'alpha', 'cl', 'cd', 'cm', 'f', 'cv', 'tau', 'lift', 'drag', 'fn', 'ft', 'm', 'a', 'ap', 'F', 'Vlat'] as const;
 /** channels per blade */
-export const BCH = ['azimuth', 'pitch', 'q0', 'q1', 'q2', 'flap', 'edge', 'aeroFlap', 'aeroEdge', 'mTors', 'mOop', 'mIp', 'tipOop', 'tipIp', 'clear', 'wind', 'fShear', 'gravEdge'] as const;
-/** rotor and tower channels */
-export const RCH = ['t', 'psi', 'rpm', 'torque', 'power', 'thrust', 'tilt', 'yaw', 'cp', 'ct', 'genTorque', 'genRpm', 'pel', 'ttFA', 'ttSS', 'pitch', 'tsr', 'twrFA', 'twrSS', 'windHub', 'aAvg'] as const;
+export const BCH = ['azimuth', 'pitch', 'q0', 'q1', 'q2', 'flap', 'edge', 'aeroFlap', 'aeroEdge', 'mTors', 'mOop', 'mIp', 'tipOop', 'tipIp', 'clear', 'wind', 'fShear', 'gravEdge', 'mPitch'] as const;
+/** rotor and tower channels. hFx, hFy, hFz: force of the rotor on the shaft at the hub centre along the shaft (downwind), up and right, weight included */
+export const RCH = ['t', 'psi', 'rpm', 'torque', 'power', 'thrust', 'tilt', 'yaw', 'cp', 'ct', 'genTorque', 'genRpm', 'pel', 'ttFA', 'ttSS', 'pitch', 'tsr', 'twrFA', 'twrSS', 'windHub', 'aAvg', 'shaftTorque', 'hFx', 'hFy', 'hFz'] as const;
 export type SC = (typeof SCH)[number]; export type BC = (typeof BCH)[number]; export type RC = (typeof RCH)[number];
 const idx = <T extends string>(a: readonly T[]) => Object.fromEntries(a.map((n, i) => [n, i])) as Record<T, number>;
 export const SX = idx(SCH), BX = idx(BCH), RX = idx(RCH);
@@ -76,6 +80,8 @@ interface State {
   q: Float64Array; qd: Float64Array; qdd: Float64Array;
   wn: Float64Array; wt: Float64Array; zn: Float64Array; zt: Float64Array;
   stall: Stall[]; pitch: number[]; pitchI: number; torqueI: number; wFilt: number;
+  /** torque in the main shaft */
+  shaftQ: number;
   tx: number[]; tv: number[]; ta: number[]; aAvg: number;
   /** wind reaching the rotor: follows the input at up to GUST m/s per second, because no real gust is a step */
   uw: number;
@@ -104,7 +110,7 @@ export class Engine {
       wn: new Float64Array(3 * NS), wt: new Float64Array(3 * NS), zn: new Float64Array(3 * NS), zt: new Float64Array(3 * NS),
       stall: Array.from({ length: 3 * NS }, newStall), pitch: p.ipc.map((v) => v + p.pitch),
       pitchI: p.hold === 'controller' ? Math.max(0, (p.wind - 10.8) * 2.2) * DEG : 0, torqueI: 0, wFilt: w,
-      tx: [0, 0], tv: [0, 0], ta: [0, 0], aAvg: 0.3, uw: p.wind,
+      shaftQ: 0, tx: [0, 0], tv: [0, 0], ta: [0, 0], aAvg: 0.3, uw: p.wind,
     };
   }
   private targetSpeed() {
@@ -254,10 +260,12 @@ export class Engine {
       const v = Math.max(1, s.uw), qd = 0.5 * RHO * SWEPT;
       const r = [s.t, s.psi, w / RPM, Q, Q * w, thrust, 0, 0, Q * w / (qd * v ** 3), thrust / (qd * v * v), Qg, s.wg / RPM,
         Qg * s.wg * EFF, s.tx[0], s.tx[1], (s.pitch[0] + s.pitch[1] + s.pitch[2]) / 3, w * RROT / v,
-        FA * HUBH + tilt, Fz * HUBH + Q, windSum, s.aAvg];
+        FA * HUBH + tilt, Fz * HUBH + Q, windSum, s.aAvg, s.shaftQ, 0, 0, 0];
       // hub moments including weight and inertia of the blades: from the root loads
       let t = 0, y = 0;
-      for (let b = 0; b < 3; b++) { t += this.hubM[b][0]; y += this.hubM[b][1]; }
+      const h = [0, p.gravity ? -M170.hubMass * G : 0, 0];
+      for (let b = 0; b < 3; b++) { t += this.hubM[b][0]; y += this.hubM[b][1]; for (let k = 0; k < 3; k++) h[k] += this.hubF[b][k]; }
+      r[RX.hFx] = h[0] * AX[0] + h[1] * AX[1]; r[RX.hFy] = h[0] * UP[0] + h[1] * UP[1]; r[RX.hFz] = h[2];
       r[RX.tilt] = t; r[RX.yaw] = y;
       out.set(r, 0);
     }
@@ -265,6 +273,7 @@ export class Engine {
     if (!p.holdAzimuth) { s.psi = (s.psi + s.w * DT) % (2 * Math.PI); s.tt += DT; }
   }
   private hubM = [[0, 0], [0, 0], [0, 0]];
+  private hubF = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
 
   /** implicit (trapezoidal) step of the three coupled blade modes */
   private bend(b: number, nb: number[], et: number[], ct: number, st: number, w2: number) {
@@ -305,7 +314,7 @@ export class Engine {
   private rootLoads(b: number, psi: number, nb: number[], et: number[], sp: number[], er: number[], ct: number, st: number, w2: number) {
     const s = this.s, out = this.frame, o = b * NM, grav = this.p.gravity ? G : 0;
     const q = s.q, a = s.qdd, M = [0, 0, 0], H = [0, 0, 0];
-    let aF = 0, aE = 0, tors = 0, gE = 0, shear = 0, tip = [0, 0], tipP = [0, 0, 0];
+    let aF = 0, aE = 0, tors = 0, gE = 0, shear = 0, ac = 0, sx = 0, sy = 0, sz = 0, tip = [0, 0], tipP = [0, 0, 0];
     for (let i = 0; i < NS; i++) {
       const j = b * NS + i, r = rOf[i], m = massOf[i] * dr[i];
       const sum = (v: Float64Array, d: number) => v[o] * PHI[0][d][i] + v[o + 1] * PHI[1][d][i] + v[o + 2] * PHI[2][d][i];
@@ -320,17 +329,22 @@ export class Engine {
       aF += this.fn[j] * dr[i] * (r - RROOT); aE += this.ft[j] * dr[i] * (r - RROOT);
       gE -= m * grav * et[1] * (r - RROOT);
       shear += F[0] * nb[0] + F[1] * nb[1] + F[2] * nb[2];
+      sx += F[0]; sy += F[1]; sz += F[2];
       tors += out[sAt(b, i, 'm')] * dr[i];
+      const al = out[sAt(b, i, 'alpha')] * DEG; // the air acts at a quarter of the chord, the blade turns about its pitch axis
+      ac += (0.25 - SECS[i].xpa) * SECS[i].chord * (out[sAt(b, i, 'lift')] * Math.cos(al) + out[sAt(b, i, 'drag')] * Math.sin(al)) * dr[i];
       if (i === NS - 1) { tip = [on, oe]; tipP = P; }
     }
     const oop = -(M[0] * et[0] + M[1] * et[1] + M[2] * et[2]), ip = M[0] * nb[0] + M[1] * nb[1] + M[2] * nb[2];
     this.hubM[b][0] = -H[2]; this.hubM[b][1] = H[0] * UP[0] + H[1] * UP[1];
+    this.hubF[b] = [sx, sy, sz];
     const x = APEX[0] + s.tx[0] + tipP[0], y = APEX[1] + tipP[1], z = s.tx[1] + tipP[2];
     const clear = y < M170.towerHeight ? Math.hypot(x - s.tx[0] * TOWER.shape(y / M170.towerHeight), z - s.tx[1] * TOWER.shape(y / M170.towerHeight)) - towerRadius(y) : NaN;
     const v: Record<BC, number> = {
       azimuth: ((psi / DEG) % 360 + 360) % 360, pitch: s.pitch[b], q0: q[o], q1: q[o + 1], q2: q[o + 2],
       flap: oop * ct + ip * st, edge: ip * ct - oop * st, aeroFlap: aF, aeroEdge: aE, mTors: tors, mOop: oop, mIp: ip,
       tipOop: tip[0] + prebendOf[NS - 1] * ct, tipIp: tip[1] + prebendOf[NS - 1] * st, clear, wind: out[bAt(b, 'wind')], fShear: shear, gravEdge: gE,
+      mPitch: ac - tors - (M[0] * sp[0] + M[1] * sp[1] + M[2] * sp[2]),
     };
     for (const k of BCH) out[bAt(b, k)] = v[k];
   }
@@ -339,7 +353,8 @@ export class Engine {
   private control(Q: number) {
     const p = this.p, s = this.s, rated = M170.ratedRpm * RPM;
     let Qg = Q, demand = p.pitch;
-    if (p.hold === 'controller') {
+    if (p.stop) { demand = 88; Qg = 0; s.torqueI = 0; s.pitchI = Math.max(...s.pitch) * DEG; s.wFilt = s.wg; }
+    else if (p.hold === 'controller') {
       s.wFilt += (s.wg - s.wFilt) * DT / 0.3;
       const e = s.wFilt - rated, low = K_OPT * s.wFilt * s.wFilt;
       const pitchNow = s.pitchI / DEG, gs = 1 / (1 + pitchNow / GAINS.gs); // gain scheduling: pitch acts more strongly at high pitch
@@ -356,18 +371,19 @@ export class Engine {
       if (slow < 1) { demand = Math.max(demand, 30 * (1 - slow)); Qg = 0; s.torqueI = 0; } // start-up: pitched to accelerate, no torque
     }
     for (let b = 0; b < 3; b++) {
+      if (b === p.stuck) continue;
       const v = Math.max(-6, Math.min(6, (demand + p.ipc[b] - s.pitch[b]) / 0.25)); // actuator: 0.25 s lag, 6 deg/s limit
       s.pitch[b] += v * DT;
     }
     const before = s.w;
-    if (p.hold === 'controller') {
-      const Qs = M170.dtSpring * s.twist + M170.dtDamp * (s.w - s.wg);
+    if (p.hold === 'controller' || p.stop) {
+      const Qs = s.shaftQ = M170.dtSpring * s.twist + M170.dtDamp * (s.w - s.wg);
       s.w = Math.max(0, s.w + (Q - Qs) / JR * DT);
       s.wg = Math.max(0, s.wg + (Qs - Qg) / JG * DT);
       s.twist += (s.w - s.wg) * DT;
     } else {
       const v = Math.max(-0.12, Math.min(0.12, (this.targetSpeed() - s.w) / 0.5));
-      s.w += v * DT; s.wg = s.w; s.twist = Q / M170.dtSpring; s.torqueI = Math.min(RATED_TORQUE, Q); s.wFilt = s.w; s.pitchI = Math.max(0, p.pitch) * DEG;
+      s.w += v * DT; s.wg = s.w; s.twist = Q / M170.dtSpring; s.shaftQ = Q - JR * v; s.torqueI = Math.min(RATED_TORQUE, Q); s.wFilt = s.w; s.pitchI = Math.max(0, p.pitch) * DEG;
     }
     s.wdot = (s.w - before) / DT;
     return Qg;

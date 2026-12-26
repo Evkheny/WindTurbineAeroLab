@@ -7,25 +7,31 @@ import { SectionLab, VEL_SCALE, type SectionState } from '../render/section.ts';
 import { makeSky, makeTerrain, SUN } from '../render/environment.ts';
 import { rAt, bAt, sAt, SX } from './engine.ts';
 import { M170, SECS, NS, rOf, spanOf, prebendOf, PHI, AX, UP, APEX, CONE, TILT, RROT, RROOT, RTIP, HUBH, towerRadius } from './model.ts';
+import { MachineView, type Interior } from './machineview.ts';
+import { mechanics, cylinderForce, LAYOUT } from './machine.ts';
 import type { QID } from './registry.ts';
 import type { Session } from './session.ts';
 
+export type Place = 'rotor' | 'section' | Interior;
 export type Paint = 'none' | 'alpha' | 'cl' | 'cd' | 'cm' | 'f' | 'fn';
 export interface Layers {
   wind: boolean; profiles: boolean; air: boolean; rotorLoads: boolean; rootLoads: boolean; fn: boolean; ft: boolean; before: boolean; sameScale: boolean;
   flow: boolean; triangle: boolean; forces: boolean; paint: Paint; amp: number; allBlades: boolean;
+  /** inside the machine: loads on the shaft line, opening plane and distance between parts, both 0 to 1 */
+  machineLoads: boolean; cut: number; apart: number;
 }
-export const LAYERS: Layers = { wind: true, profiles: true, air: true, rotorLoads: false, rootLoads: false, fn: false, ft: false, before: true, sameScale: false, flow: true, triangle: true, forces: true, paint: 'none', amp: 1, allBlades: false };
+export const LAYERS: Layers = { wind: true, profiles: true, air: true, rotorLoads: false, rootLoads: false, fn: false, ft: false, before: true, sameScale: false, flow: true, triangle: true, forces: true, paint: 'none', amp: 1, allBlades: false, machineLoads: false, cut: 0.55, apart: 0 };
 
 /** one clickable thing: world polyline (or filled mesh) and its quantity */
-export interface Drawn { q: QID; obj: THREE.Object3D; pts?: () => THREE.Vector3[]; solid?: boolean; blade?: () => number; at?: () => THREE.Vector3; label?: boolean; color?: string }
+export interface Drawn { q: QID; obj: THREE.Object3D; pts?: () => THREE.Vector3[]; solid?: boolean; blade?: () => number; at?: () => THREE.Vector3; label?: boolean; color?: string; /** its geometry does not change */ still?: boolean }
 
 const ax = V(...(AX as [number, number, number])), up = V(...(UP as [number, number, number])), side = V(0, 0, 1), apex = V(...(APEX as [number, number, number]));
 const WX = -100, WS = 2.5; // position of the wind drawings and metres of arrow per m/s
 export const WIND = { x: WX, scale: WS };
+const MACH = 1e-6, CYL = 1 / 2e5; // m per N for the arrows inside the machine
 const LOAD = 1 / 500, THRUST = 1 / 25000; // m per N/m, m per N
 /** full arc (270 deg) for each moment, in Nm */
-const ARC_FULL: Partial<Record<QID, number>> = { torque: 1e7, tilt: 6e6, yaw: 6e6, mOop: 3e7, mIp: 1.5e7 };
+const ARC_FULL: Partial<Record<QID, number>> = { torque: 1e7, tilt: 6e6, yaw: 6e6, yawTop: 6e6, mOop: 3e7, mIp: 1.5e7 };
 export const arcFull = (q: QID, same: boolean) => (same ? 3e7 : ARC_FULL[q]!);
 const FULL = 1.5 * Math.PI;
 
@@ -170,6 +176,8 @@ export class LiveView {
   private hub = new THREE.Group();
   private nac = new THREE.Group();
   private tower: THREE.Mesh;
+  private arms: THREE.Object3D[] = [];
+  machine: MachineView;
   private sun = new THREE.DirectionalLight(0xfff0d8, 3.0);
   private rim = new THREE.DirectionalLight(0x3fbfff, 0.4);
   private A: Record<string, Arrow> = {};
@@ -181,7 +189,7 @@ export class LiveView {
   private ring = new ArcArrow(0x39e59b, 0.45); private ringBase: THREE.Mesh;
   private pts: Record<string, THREE.Vector3[]> = {};
   layers: Layers = { ...LAYERS };
-  place: 'rotor' | 'section' = 'rotor';
+  place: Place = 'rotor';
   b = 0; i = 19;
 
   constructor(particles = 2000, high = true) {
@@ -196,22 +204,23 @@ export class LiveView {
     this.tower = new THREE.Mesh(new THREE.LatheGeometry(prof, 64), white);
     for (const y of [0.3, H / 4, H / 2, 3 * H / 4, H - 0.3]) this.tower.add(Object.assign(new THREE.Mesh(new THREE.CylinderGeometry(towerRadius(y) + 0.08, towerRadius(y) + 0.08, 0.3, 64), white), {}).translateY(y));
     this.part('partTower', this.tower);
+    this.machine = new MachineView(s, (d) => this.drawn.push(d));
+    const M = this.machine, shell = white.clone(), nose = white.clone();
+    Object.assign(shell, { side: THREE.DoubleSide, clippingPlanes: [M.nacPlane] }); Object.assign(nose, { side: THREE.DoubleSide, clippingPlanes: [M.hubPlane] });
     const hh = HUBH, x0 = APEX[0];
     const add = (p: THREE.Object3D, g: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); p.add(o); return o; };
-    add(this.nac, new THREE.CylinderGeometry(2.2, 2.2, 0.5, 48), dark, 0, H + 0.2);
-    add(this.nac, loft([{ x: x0 + 2.9, w: 4.4, h: 4.6, y: hh - 0.35 }, { x: x0 + 3.6, w: 6.0, h: 6.6, y: hh - 0.35 }, { x: x0 + 5.5, w: 6.7, h: 7.1, y: hh - 0.2 }, { x: 4, w: 6.9, h: 7.2, y: hh - 0.15 }, { x: 8.5, w: 6.4, h: 6.6, y: hh }, { x: 9.8, w: 4.9, h: 5, y: hh + 0.3 }], 56, 4.5), white);
-    add(this.nac, new THREE.BoxGeometry(0.5, 1.9, 5.4), dark, 7.6, hh + 4.4);
-    add(this.nac, new THREE.CylinderGeometry(0.06, 0.06, 2.6, 8), metal, 6, hh + 4.6, 1.6);
+    add(this.nac, new THREE.CylinderGeometry(2.2, 2.2, 0.5, 48).translate(0, 0, 0), dark, 0, H - 0.35);
+    add(this.nac, loft([{ x: x0 + 2.9, w: 4.4, h: 4.6, y: hh - 0.35 }, { x: x0 + 3.6, w: 6.0, h: 6.6, y: hh - 0.35 }, { x: x0 + 5.5, w: 6.7, h: 7.1, y: hh - 0.2 }, { x: 4, w: 6.9, h: 7.2, y: hh - 0.15 }, { x: 8.5, w: 6.4, h: 6.6, y: hh }, { x: 9.8, w: 4.9, h: 5, y: hh + 0.3 }], 56, 4.5), shell);
     this.part('partNacelle', this.nac);
     const spin = Array.from({ length: 25 }, (_, k) => new THREE.Vector2(2.55 * Math.sqrt(Math.max(0, 1 - (1 - k / 24) ** 2.2)), -4.3 + 4.6 * k / 24));
     spin.push(new THREE.Vector2(2.5, 2.3), new THREE.Vector2(2.2, 2.9));
-    add(this.hub, new THREE.LatheGeometry(spin, 64).rotateZ(-Math.PI / 2), white);
+    add(this.hub, new THREE.LatheGeometry(spin, 64).rotateZ(-Math.PI / 2), nose);
     for (let b = 0; b < 3; b++) {
       const arm = new THREE.Group();
       arm.rotation.x = b * 2 * Math.PI / 3;
       add(arm, new THREE.CylinderGeometry(2.0, 2.1, 1.6, 48), white, 0, RROOT - 0.7);
       add(arm, new THREE.TorusGeometry(2.0, 0.1, 10, 48).rotateX(Math.PI / 2), metal, 0, RROOT + 0.05);
-      this.hub.add(arm);
+      this.hub.add(arm); this.arms.push(arm);
     }
     this.part('partHub', this.hub);
     for (let b = 0; b < 3; b++) {
@@ -246,6 +255,11 @@ export class LiveView {
     this.reg({ q: 'rpm', obj: rg, pts: () => this.pts.ring, label: true, color: '#39e59b', at: () => this.ringPoint(Math.PI * 0.12) });
     // rotor and root loads
     this.arrow('thrust', 'thrust', 0x7d8cff, 0.8);
+    // loads inside the machine
+    this.arrow('hubForce', 'hubForce', 0x7d8cff, 0.07); this.arrow('brg1', 'mBrg1', 0xff8a2a, 0.06); this.arrow('brg2', 'mBrg2', 0xff8a2a, 0.06); this.arrow('cyl', 'cylForce', 0xffc23d, 0.03);
+    this.arrow('arm1', 'mArms', 0x52e07a, 0.05); this.arrow('arm2', 'mArms', 0x52e07a, 0.05, false);
+    this.M.yawTop = new ArcArrow(0xd06bff, 0.05);
+    this.reg({ q: 'yawTop', obj: this.M.yawTop, pts: () => this.pts.yawTop, label: true, color: '#d06bff', at: () => this.pts.yawTop[14] });
     for (const [q, c] of [['torque', 0x52e07a], ['tilt', 0xff8a2a], ['yaw', 0xd06bff], ['mOop', 0x7d8cff], ['mIp', 0x52e07a]] as const) {
       this.M[q] = new ArcArrow(c, 0.5);
       this.reg({ q, obj: this.M[q], pts: () => this.pts[q], label: true, color: '#' + c.toString(16), at: () => this.pts[q][Math.floor(this.pts[q].length * 0.6)] });
@@ -305,16 +319,20 @@ export class LiveView {
 
   /** place everything for one frame */
   update(ses: Session, dtFlow: number, real: number) {
-    const f = ses.frame, p = ses.p, Y = this.layers, sec = this.place === 'section', b = this.b, ro = !sec;
+    const f = ses.frame, p = ses.p, Y = this.layers, sec = this.place === 'section', b = this.b, ro = this.place === 'rotor', inside = this.place === 'hub' || this.place === 'nacelle' ? this.place : null, apart = Y.apart > 0.02;
     // machine
     this.nac.position.set(f[rAt('ttFA')], 0, f[rAt('ttSS')]);
     this.hub.position.copy(apex).add(this.nac.position);
     this.hub.quaternion.setFromAxisAngle(side, -TILT).multiply(new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), f[bAt(0, 'azimuth')] * DEG));
-    this.terrain.visible = ro; this.tower.visible = this.nac.visible = this.hub.visible = ro;
+    this.machine.update(f, this.nac.position, inside, b, Y.apart, Y.cut, ses.heading, !sec);
+    this.terrain.visible = ro || inside === 'nacelle'; this.terrain.rotation.y = ses.heading * DEG;
+    this.tower.visible = !sec; this.nac.visible = this.hub.visible = !sec && !(inside && apart);
+    for (const a of this.arms) a.visible = !inside || !this.machine.ready;
     for (let k = 0; k < 3; k++) {
-      this.blades[k].mesh.visible = ro || k === b;
-      this.mats[k].opacity = sec ? 0.05 : 1; this.mats[k].depthWrite = ro;
-      if (ro || k === b) { this.blades[k].update(f, k, Y.amp); this.blades[k].paint(f, k, Y.paint, ro && k === b ? this.i : -1); }
+      const on = ro || (inside ? !apart : k === b);
+      this.blades[k].mesh.visible = on;
+      this.mats[k].opacity = sec ? 0.05 : inside === 'hub' ? 0.16 : 1; this.mats[k].depthWrite = this.mats[k].opacity === 1;
+      if (on) { this.blades[k].update(f, k, Y.amp); this.blades[k].paint(f, k, Y.paint, ro && k === b ? this.i : -1); }
       const g = this.ghosts[k];
       g.mesh.visible = ro && Y.before && ses.changed;
       if (g.mesh.visible) {
@@ -380,6 +398,7 @@ export class LiveView {
     this.pts.pitch = Array.from({ length: 21 }, (_, k) => { const a = pt * k / 20; return R.axis.clone().addScaledVector(R.et, 7 * Math.cos(a)).addScaledVector(R.nb, -7 * Math.sin(a)); });
     this.pts.pitch.unshift(R.axis);
     this.setLine('pitch', ro && Y.rootLoads);
+    this.insideLoads(ses, inside && Y.machineLoads && !apart ? inside : null);
     // section
     const G = this.lab.group;
     G.visible = sec;
@@ -391,6 +410,18 @@ export class LiveView {
       this.sectionParts();
     }
     this.scene.updateMatrixWorld();
+  }
+  private insideLoads(ses: Session, on: Interior | null) {
+    const f = ses.frame, M = this.machine, m = mechanics(f), nac = on === 'nacelle', X = V(1, 0, 0).transformDirection(M.line.matrixWorld), U = V(0, 1, 0).transformDirection(M.line.matrixWorld);
+    const world = (v: readonly number[]) => X.clone().multiplyScalar(v[0]).addScaledVector(U, v[1]).addScaledVector(side, v[2]).multiplyScalar(MACH);
+    const put = (k: string, tip: THREE.Vector3, v: THREE.Vector3, show: boolean) => { this.pts[k] = [tip.clone().sub(v), tip]; this.A[k].set(this.pts[k][0], v); this.show(this.A[k], show); };
+    put('hubForce', M.shaft(0), world(m.F), nac);
+    put('brg1', M.shaft(LAYOUT.bearing1X), world(m.front), nac); put('brg2', M.shaft(LAYOUT.bearing2X), world(m.rear), nac);
+    const s = LAYOUT.torqueArmSpan / 2, F = U.clone().multiplyScalar(m.arm * MACH);
+    put('arm1', M.shaft(LAYOUT.armX, 0, s), F.clone().negate(), nac); put('arm2', M.shaft(LAYOUT.armX, 0, -s), F, nac);
+    this.arc('yawTop', V(M.nac.position.x, M170.towerHeight + 0.2, M.nac.position.z), V(0, 1, 0), V(1, 0, 0), 2.7, m.yawTop, nac);
+    const [p, e] = M.rod(this.b, f), d = e.clone().sub(p).normalize().multiplyScalar(cylinderForce(f, this.b) * CYL);
+    this.pts.cyl = [e, e.clone().add(d)]; this.A.cyl.set(e, d); this.show(this.A.cyl, on === 'hub');
   }
   private bodyDone: THREE.Object3D | null = null;
   /** the section body is rebuilt for each radius: register its new pieces */
@@ -448,6 +479,7 @@ export class LiveView {
       }
       return out;
     }
+    if (this.place !== 'section') return [];
     if (!this.layers.triangle) return [];
     const F = sectionFrame(f, this.b, this.i), L = this.lab, s = sectionState(f, this.b, this.i), be = s.beta * DEG;
     const w = (x: number, y: number) => F.c.clone().multiplyScalar(x * F.chord).addScaledVector(F.n, y * F.chord);

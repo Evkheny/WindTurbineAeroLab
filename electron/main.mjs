@@ -12,7 +12,7 @@ const selftest = process.argv.find((a) => a.startsWith('--selftest='))?.slice(11
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
 // laptops with two GPUs: ask for the discrete one
-app.commandLine.appendSwitch('force_high_performance_gpu');
+app.commandLine.appendSwitch(selftest && process.argv.includes('--lowgpu') ? 'force_low_power_gpu' : 'force_high_performance_gpu');
 
 async function handle(request) {
   const url = new URL(request.url);
@@ -71,8 +71,25 @@ async function runSelftest(win, errors) {
     mouse('mouseMove', innerCenter[0], innerCenter[1]); mouse('mouseDown', ...innerCenter, 'right'); mouse('mouseUp', ...innerCenter, 'right'); await pause(500);
     live.menu = await js(`document.querySelectorAll('.lv-menu button').length`);
     await shot('live_card.png');
+    // inside the machine: every view, a real click on a gear, an emergency stop and the nacelle turning to the wind
+    const inside = live.inside = {};
+    await js(`__lab.live.hold('controller'); __lab.live.change({ wind: 12 }); __lab.live.go('nacelle'); 1`); await pause(3500);
+    for (const v of ['three', 'front', 'gearbox', 'generator', 'yaw', 'roof']) { await js(`__lab.live.home('${v}'); 1`); await pause(2200); await shot(`nacelle_${v}.png`); }
+    await js(`__lab.live.home('gearbox'); 1`); await pause(2000);
+    const c = [innerCenter[0] - 40, innerCenter[1] + 20];
+    mouse('mouseMove', ...c); mouse('mouseDown', ...c); mouse('mouseUp', ...c); await pause(500);
+    inside.card = await js(`document.querySelector('.lv-card h3')?.innerText ?? ''`);
+    inside.fpsNacelle = await js('__lab.stats.fps'); inside.triangles = await js('__lab.stats.tris');
+    await js(`__lab.live.view.layers.apart = 1; __lab.live.home('three'); 1`); await pause(2000); await shot('nacelle_apart.png');
+    await js(`__lab.live.view.layers.apart = 0; __lab.live.change({ dir: 12 }); __lab.live.align(); 1`); await pause(5000);
+    inside.yaw = await js('({ heading: __lab.live.ses.heading, left: __lab.live.ses.p.dir })');
+    await js(`__lab.live.go('hub'); __lab.live.view.layers.machineLoads = true; __lab.live.home('front'); 1`); await pause(2500); await shot('hub_front.png');
+    await js(`__lab.live.home('three'); __lab.live.halt(); 1`); await pause(14000); await shot('hub_stopped.png');
+    inside.fpsHub = await js('__lab.stats.fps');
+    inside.stop = await js('({ pitch: __lab.live.value("pitch"), rpm: __lab.live.value("rpm") })');
+    inside.ok = inside.card !== '' && inside.yaw.heading > 1 && inside.stop.pitch > 80 && inside.stop.rpm < 4;
     live.withoutCard = (await js('__lab.live.report()')).filter((d) => !d.name).length;
-    live.ok = live.windAfter > live.windBefore + 2 && live.attached < 0.8 && live.card.startsWith('Lift') && live.menu > 3 && live.withoutCard === 0;
+    live.ok = live.windAfter > live.windBefore + 2 && live.attached < 0.8 && live.card.startsWith('Lift') && live.menu > 3 && live.withoutCard === 0 && inside.ok;
     await js('__lab.live.close(); 1');
     while (!(await js('!!window.__lab?.ready'))) {
       if (Date.now() - t0 > 120000) throw new Error('timeout waiting for the simulation');
