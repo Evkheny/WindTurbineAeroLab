@@ -7,11 +7,11 @@ import { V, Arrow, clamp, lerp } from '../render/util.ts';
 import { envUniforms } from '../render/environment.ts';
 import { Labels, type Label } from '../ui/labels.ts';
 import { Session, LIMITS, type NumKey } from './session.ts';
-import { Engine, FRAME_DT, rAt, sAt, LIVE_DEFAULTS, type LiveParams } from './engine.ts';
+import { Engine, FRAME_DT, rAt, bAt, sAt, LIVE_DEFAULTS, type LiveParams } from './engine.ts';
 import { LiveView, basis, sectionFrame, arcFull, PAINT, type Drawn, type Handle, type Paint, type Layers, type Place } from './view.ts';
 import { Q, QIDS, quantity, fmt, place, type Ctx, type QID } from './registry.ts';
 import { SECS, NS, rOf, RTIP } from './model.ts';
-import { plotQuantity, plotPolar, type XAxis } from './plots.ts';
+import { plotQuantity, plotPolar, plotRadius, stationAt, type XAxis } from './plots.ts';
 import { TOURS, TOPICS, EVENTS, type Step, type Stage } from './tours.ts';
 import machineURL from '../assets/machine.glb?url';
 import './live.css';
@@ -21,14 +21,17 @@ const btn = (text: string, on: () => void, title = '') => { const b = el('button
 interface Hit { d: Drawn; dist: number; point?: THREE.Vector3; line?: THREE.Vector3[] }
 type PlotId = QID | 'polar';
 const SHORT: Partial<Record<QID, string>> = { U: 'Wind here', phi: 'Inflow angle', alpha: 'Angle of attack', cl: 'Lift coeff.', fn: 'Normal force', mOop: 'Root moment', tipOop: 'Tip deflection', clear: 'Tower gap', rpm: 'Rotor speed', pitch: 'Pitch', power: 'Power', thrust: 'Thrust', tilt: 'Tilt moment', yaw: 'Yaw moment', shear: 'Vertical shear', shearH: 'Lateral shear', wind: 'Free wind', torque: 'Rotor torque', mIp: 'In-plane root moment', ft: 'Tangential force', dir: 'Yaw error',
-  mShaft: 'Main shaft', mSun1: '1st stage output', mSun2: '2nd stage output', mPinion: 'High-speed shaft', mGenRotor: 'Generator', mBrg1: 'Front bearing', mBrg2: 'Rear bearing', mYawMotor: 'Yaw motors', hubForce: 'Rotor force', mArms: 'Torque arms', yawTop: 'Yaw moment', mPitchCyl: 'Pitch cylinder', cylForce: 'Cylinder force', shaftTorque: 'Shaft torque', mSonic: 'Sonics', slip: 'Slip' };
+  mShaft: 'Main shaft', mSun1: '1st stage output', mSun2: '2nd stage output', mPinion: 'High-speed shaft', mGenRotor: 'Generator', mBrg1: 'Front bearing', mBrg2: 'Rear bearing', mYawMotor: 'Yaw motors', hubForce: 'Rotor force', mArms: 'Torque arms', yawTop: 'Yaw moment', mPitchCyl: 'Pitch cylinder', cylForce: 'Cylinder force', shaftTorque: 'Shaft torque', mSonic: 'Sonics', slip: 'Slip', oil: 'Oil pressure', mHpu: 'Hydraulic unit', mTrafo: 'Transformer', mConv: 'Converter', heading: 'Nacelle turn', windPt: 'Wind here', pumpQ: 'Pump flow', oilUse: 'Oil to cylinder' };
+/** what each ring on the picture moves */
+const GRIPS: Record<Handle['key'], [string, QID]> = { wind: ['Wind speed', 'wind'], dir: ['Wind direction', 'dir'], shear: ['Vertical shear', 'shear'], shearH: ['Lateral shear', 'shearH'], rpm: ['Rotor speed', 'rpm'], pitch: ['Pitch', 'pitch'], yaw: ['Turn the nacelle', 'heading'], probe: ['Probe', 'windPt'], cyl0: ['Cylinder of blade 1', 'mPitchCyl'], cyl1: ['Cylinder of blade 2', 'mPitchCyl'], cyl2: ['Cylinder of blade 3', 'mPitchCyl'] };
+const GRIP_LIMITS = (k: Handle['key']): readonly [number, number] => (k === 'yaw' ? [-360, 360] : k.startsWith('cyl') ? [-8, 90] : k === 'probe' ? [0, 1] : LIMITS[k as NumKey]);
 /** camera positions inside the machine: [position, point looked at] in the axes of each place */
 const SPOTS: Record<'hub' | 'nacelle', [string, string, [number, number, number], [number, number, number]][]> = {
-  hub: [['three', 'Whole hub', [-7.5, 3.8, 9], [-0.6, 0.6, 0]], ['front', 'Pitch cylinder', [-2.6, 0.5, 4.6], [-0.9, 1.35, -0.6]], ['side', 'Side', [-0.6, 0.6, 12], [-0.6, 0.6, 0]]],
-  nacelle: [['three', 'Whole nacelle', [-6, 119, 20], [1, 114.2, 0]], ['front', 'Main bearings', [-4.6, 116.4, 10.5], [-3.6, 114.4, 0]], ['gearbox', 'Gearbox', [-1.2, 116.6, 7], [0.9, 113.9, 0.2]], ['generator', 'Generator', [4.4, 115.8, 7.2], [5.6, 113.4, 0.8]], ['yaw', 'Yaw', [-1.6, 113.2, 6.2], [0, 111.5, 0.6]], ['roof', 'Roof', [15, 121, 8], [8.6, 119, 0]]],
+  hub: [['three', 'Whole hub', [-7.5, 3.8, 9], [-0.6, 0.6, 0]], ['front', 'Pitch cylinder', [-2.6, 0.5, 4.6], [-0.9, 1.35, -0.6]], ['gauge', 'Gauge', [-3.35, 0.2, -0.35], [-2.52, 0.33, -0.57]], ['side', 'Side', [-0.6, 0.6, 12], [-0.6, 0.6, 0]]],
+  nacelle: [['three', 'All', [-6, 119, 20], [1, 114.2, 0]], ['front', 'Bearings', [-4.6, 116.4, 10.5], [-3.6, 114.4, 0]], ['gearbox', 'Gearbox', [-1.2, 116.6, 7], [0.9, 113.9, 0.2]], ['generator', 'Generator', [4.4, 115.8, 7.2], [5.6, 113.4, 0.8]], ['yaw', 'Yaw', [-1.6, 113.2, 6.2], [0, 111.5, 0.6]], ['oil', 'Oil', [1.4, 113.7, -8.2], [2.1, 112.2, -2.4]], ['power', 'Transformer', [5.6, 114.4, -11.5], [5.9, 112.7, -2.3]], ['roof', 'Roof', [15, 121, 8], [8.6, 119, 0]]],
 };
 const OUT: QID[] = ['U', 'phi', 'alpha', 'cl', 'fn', 'mOop', 'tipOop', 'clear'];
-const CHAIN: Record<Place, QID[]> = { rotor: OUT, section: OUT, hub: ['wind', 'rpm', 'pitch', 'alpha', 'mPitch', 'cylForce', 'mPitchCyl', 'thrust'], nacelle: ['wind', 'torque', 'shaftTorque', 'mSun1', 'mPinion', 'genTorque', 'slip', 'mGenStator'] }, EXTRA: QID[] = ['rpm', 'pitch', 'power', 'thrust', 'tilt', 'yaw'];
+const CHAIN: Record<Place, QID[]> = { rotor: OUT, section: OUT, hub: ['wind', 'rpm', 'pitch', 'alpha', 'mPitch', 'cylForce', 'mPitchCyl', 'oil'], nacelle: ['wind', 'torque', 'shaftTorque', 'mSun1', 'mPinion', 'genTorque', 'slip', 'mGenStator'] }, EXTRA: QID[] = ['rpm', 'pitch', 'power', 'thrust', 'tilt', 'yaw'];
 
 export class LiveLab {
   active = false;
@@ -52,7 +55,7 @@ export class LiveLab {
   private syncs: (() => void)[] = [];
   private handleEls = new Map<string, HTMLDivElement>();
   private handles: Handle[] = [];
-  private cards: { q: QID; el: HTMLElement; b: number; i: number }[] = [];
+  private cards: { q: QID; el: HTMLElement; b: number; i: number; pt: { y: number; z: number } }[] = [];
   private pins: QID[] = [];
   private plots: PlotId[] = ['mOop', 'tipOop'];
   private xaxis: XAxis = 'time';
@@ -105,7 +108,9 @@ export class LiveLab {
   private get inside() { const p = this.view.place; return p === 'hub' || p === 'nacelle' ? p : null; }
   /** the camera travels with a moving part */
   private get riding() { return this.view.place !== 'rotor' && this.view.place !== 'nacelle' || this.follow; }
-  get ctx(): Ctx { return { f: this.ses.frame, p: this.ses.p, b: this.view.b, i: this.view.i }; }
+  get ctx(): Ctx { return { f: this.ses.frame, p: this.ses.p, b: this.view.b, i: this.view.i, pt: this.view.probe }; }
+  /** the values that belong to one drawn thing: its own blade, station or point of the wind */
+  private ctxOf(d: Drawn, p?: THREE.Vector3): Ctx { const c = this.ctx; return { ...c, b: d.blade?.() ?? c.b, i: d.sec?.() ?? c.i, pt: d.pt?.() ?? (d.q === 'windPt' && p ? { y: p.y, z: p.z } : c.pt) }; }
 
   // ------------------------------------------------------------------ switching with the film and the analysis screens
   open() {
@@ -159,7 +164,7 @@ export class LiveLab {
       btn('▶ Guided tour', () => this.tour(), 'The professor explains this place'),
       btn('☾', () => { this.night = !this.night; }, 'Day or dark background'),
       btn('Hide', () => R.classList.toggle('quiet'), 'Hide the interface (H)'),
-      btn('Film · Analysis · Experiments', () => this.close(), 'Go to the other screens'));
+      btn('Film & more', () => this.close(), 'Go to the other screens'));
 
     const L = this.left;
     L.append(el('h4', '', 'What is held'), this.seg([['controller', 'Controller'], ['speed', 'Speed'], ['tsr', 'Tip ratio']], () => this.ses.p.hold, (v) => this.hold(v as LiveParams['hold'])));
@@ -177,17 +182,22 @@ export class LiveLab {
     const amount = (text: string, k: 'cut' | 'apart') => { const l = el('label', 'slider', `<span>${text}</span><output></output><input type="range" min="0" max="1" step="0.01">`), i = l.querySelector('input')!; i.oninput = () => { Y[k] = Number(i.value); this.sync(); }; this.syncs.push(() => { i.value = String(Y[k]); l.querySelector('output')!.textContent = `${Math.round(100 * Y[k])} %`; }); return l; };
     const align = btn('Turn the nacelle to the wind', () => this.align()), halt = btn('Emergency stop', () => this.halt());
     align.className = halt.className = 'lv-wide';
-    inL.append(amount('Open the housing', 'cut'), amount('Take it apart', 'apart'), this.layer('Loads inside the machine', 'machineLoads'), align, halt);
-    this.syncs.push(() => { inL.style.display = this.inside ? '' : 'none'; align.style.display = this.view.place === 'nacelle' ? '' : 'none'; halt.textContent = this.ses.p.stop ? 'Start again' : 'Emergency stop'; align.textContent = this.ses.aligning ? 'Stop turning the nacelle' : 'Turn the nacelle to the wind'; });
-    roL.append(this.layer('Wind arrow', 'wind'), this.layer('Wind profiles', 'profiles'), this.layer('Moving air', 'air'), this.layer('Thrust, torque, tilt, yaw', 'rotorLoads'), this.layer('Blade root moments', 'rootLoads'),
-      this.layer('Normal force along the blade', 'fn'), this.layer('Tangential force along the blade', 'ft'), this.layer('Loads on all blades', 'allBlades'), this.layer('Same scale for all moments', 'sameScale'), this.layer('Turbine before the change', 'before'));
+    const nacOnly = el('div'), hubOnly = el('div'), together = btn('Same pitch on the three blades', () => this.change({ ipc: [0, 0, 0] }));
+    together.className = 'lv-wide';
+    nacOnly.append(this.check('Follow the wind by itself', () => this.ses.drive.auto, (v) => { this.ses.drive.auto = v; }));
+    hubOnly.append(together, this.check('Leaking hose on this blade', () => this.ses.p.burst === this.view.b, (v) => this.change({ burst: v ? this.view.b : -1 })));
+    this.syncs.push(() => { nacOnly.style.display = this.view.place === 'nacelle' ? '' : 'none'; hubOnly.style.display = this.view.place === 'hub' ? '' : 'none'; together.style.display = this.ses.p.ipc.some((v) => v) ? '' : 'none'; });
+    inL.append(amount('Open the housing', 'cut'), amount('Take it apart', 'apart'), this.layer('Loads inside the machine', 'machineLoads'), this.check('Hydraulic pump available', () => this.ses.p.pump, (v) => this.change({ pump: v })), nacOnly, hubOnly, align, halt);
+    this.syncs.push(() => { inL.style.display = this.inside ? '' : 'none'; align.style.display = this.view.place === 'nacelle' ? '' : 'none';  align.textContent = this.ses.aligning ? 'Stop turning the nacelle' : 'Turn the nacelle to the wind'; });
+    roL.append(this.layer('Wind arrow', 'wind'), this.layer('Wind profiles', 'profiles'), this.layer('Wind over the rotor area', 'map'), this.layer('Wind at each blade section', 'seen'), this.layer('Moving air', 'air'), this.layer('Thrust, torque, tilt, yaw', 'rotorLoads'), this.layer('Blade root moments', 'rootLoads'),
+      this.layer('Normal force along the blade', 'fn'), this.layer('Tangential force along the blade', 'ft'), this.layer('On all blades', 'allBlades'), this.layer('Same scale for all moments', 'sameScale'), this.layer('Turbine before the change', 'before'));
     const sel = (text: string, opts: [string, string][], get: () => string, set: (v: string) => void) => {
       const l = el('label', 'check', text), s = el('select');
       for (const [v, t] of opts) s.add(new Option(t, v));
       s.onchange = () => { set(s.value); this.sync(); }; l.append(s); this.syncs.push(() => { s.value = get(); });
       return l;
     };
-    roL.append(sel('Blade colour', [['none', 'Paint'], ['alpha', 'Angle of attack'], ['f', 'Separation'], ['cl', 'Lift coefficient'], ['cd', 'Drag coefficient'], ['cm', 'Moment coefficient'], ['fn', 'Normal force']], () => Y.paint, (v) => { Y.paint = v as Paint; }),
+    roL.append(sel('Blade colour', [['none', 'Paint'], ['U', 'Wind'], ['alpha', 'Angle of attack'], ['f', 'Separation'], ['cl', 'Lift coefficient'], ['cd', 'Drag coefficient'], ['cm', 'Moment coefficient'], ['fn', 'Normal force']], () => Y.paint, (v) => { Y.paint = v as Paint; }),
       sel('Deformation', [['1', 'Real'], ['3', '×3'], ['5', '×5']], () => String(Y.amp), (v) => { Y.amp = Number(v); }));
     seL.append(this.layer('Velocity triangle', 'triangle'), this.layer('Forces and moment', 'forces'), this.layer('Air around the section', 'flow'));
     this.syncs.push(() => { roL.style.display = this.view.place === 'rotor' ? '' : 'none'; seL.style.display = this.view.place === 'section' ? '' : 'none'; });
@@ -202,6 +212,7 @@ export class LiveLab {
     this.syncs.push(() => { play.textContent = this.ses.playing ? '❚❚' : '▶'; rate.value = String(this.ses.rate); });
     t.append(play, rate, scrub, out, btn('Now', () => { this.ses.look(0); this.ses.playing = true; this.sync(); }, 'Back to the present'), btn('↶ Undo', () => { this.ses.undo(); this.sync(); }, 'Ctrl+Z'),
       btn('Compare from here', () => { this.ses.rebase(); this.sync(); }, 'The present becomes the reference (orange)'), btn('Reset', () => { this.ses.reset(); this.sync(); }));
+    this.slowTasks.push(() => { halt.textContent = this.stopped ? 'Start again' : 'Emergency stop'; });
     this.slowTasks.push(() => {
       const s = this.ses;
       if (document.activeElement !== scrub || s.playing) scrub.value = String(s.lookSeconds);
@@ -224,7 +235,11 @@ export class LiveLab {
     if (Math.abs(this.ses.p.dir) < 0.5) this.change({ dir: 12 });
     this.ses.look(0); this.ses.playing = true; this.ses.aligning = true; this.sync();
   }
-  private halt() { const on = !this.ses.p.stop; this.change({ stop: on, ...(on ? { hold: 'controller' } : {}) }); this.ses.look(0); this.ses.playing = true; if (on) this.event('stop'); this.sync(); }
+  /** stopped by the user or by the protection */
+  private get stopped() { return this.ses.p.stop || this.ses.frame[rAt('trip')] > 0; }
+  private halt() {
+    if (this.stopped && !this.ses.p.stop) { this.ses.live.s.trip = false; this.ses.look(0); this.ses.playing = true; this.sync(); return; }
+    const on = !this.ses.p.stop; this.change({ stop: on, ...(on ? { hold: 'controller' } : {}) }); this.ses.look(0); this.ses.playing = true; if (on) this.event('stop'); this.sync(); }
   private driving = false;
   hold(h: LiveParams['hold']) {
     const f = this.ses.frame, c: Partial<LiveParams> = { hold: h };
@@ -261,7 +276,7 @@ export class LiveLab {
   }
   go(p: Place) {
     if (p === this.view.place) return;
-    this.takeOff();
+    this.takeOff(); this.menuEl.hidden = true;
     this.view.place = p; this.follow = false;
     this.plots = { section: ['polar', 'alpha'], rotor: ['mOop', 'tipOop'], hub: ['cylForce', 'pitch'], nacelle: ['shaftTorque', 'mBrg2'] }[p] as PlotId[];
     this.home('three', false);
@@ -277,7 +292,7 @@ export class LiveLab {
       this.cam.fov = 36; this.cam.position.set(-0.1 * ch, -0.05 * ch, 4.7 * ch * A); c.target.set(-0.1 * ch, -0.05 * ch, 0);
     } else if (this.inside) {
       const [, , p, t] = SPOTS[this.inside].find((x) => x[0] === v) ?? SPOTS[this.inside][0], P = new THREE.Vector3(...p), T = new THREE.Vector3(...t);
-      this.cam.fov = 38; this.view.machine.yawOpen = v === 'yaw'; this.cam.position.copy(P.sub(T).multiplyScalar(A).add(T)); c.target.copy(T);
+      this.cam.fov = 38; this.view.machine.yawOpen = v === 'yaw'; this.view.machine.open = v === 'oil' || v === 'power' ? -1 : 1; this.cam.position.copy(P.sub(T).multiplyScalar(A).add(T)); c.target.copy(T);
     } else if (this.follow) { this.cam.fov = 45; this.cam.position.set(-34, 8, 46); c.target.set(0, 46, 0); }
     else {
       this.cam.fov = 40;
@@ -358,12 +373,14 @@ export class LiveLab {
     }
     if (near) out.push(near);
     const seen = new Set<string>();
-    return out.sort((a, b) => a.dist - b.dist).filter((h) => { const k = h.d.q + (h.d.blade?.() ?? ''); return !seen.has(k) && seen.add(k); });
+    return out.sort((a, b) => a.dist - b.dist).filter((h) => { const k = h.d.q + (h.d.blade?.() ?? '') + (h.d.sec?.() ?? '') + (h.d.pt ? JSON.stringify(h.d.pt()) : ''); return !seen.has(k) && seen.add(k); });
   }
   /** the blade and radius under the pointer become the selected ones */
   private adopt(h: Hit) {
+    if (h.d.q === 'windPt') { const c = this.ctxOf(h.d, h.point); this.view.probe = { ...c.pt! }; return; }
     const b = h.d.blade?.();
     if (b === undefined) return;
+    if (h.d.sec) { this.select(b, h.d.sec()); return; }
     let i = this.view.i;
     if (h.point && this.view.place === 'rotor') { const r = h.point.distanceTo(basis(this.ses.frame, b).hub); i = 4; for (let k = 4; k < NS; k++) if (Math.abs(rOf[k] - r) < Math.abs(rOf[i] - r)) i = k; }
     if (b !== this.view.b || i !== this.view.i) this.select(b, i);
@@ -381,7 +398,7 @@ export class LiveLab {
       if (!h.length) return;
       const close = h.filter((x) => x.dist < 20 && x.dist - h[0].dist < 3);
       const pick = (x: Hit) => { this.adopt(x); this.card(x.d.q, e.shiftKey); };
-      if (close.length > 1) this.menu(e.clientX, e.clientY, [['Which one?', close.map((x) => [quantity(x.d.q).name, () => pick(x)])]]);
+      if (close.length > 1) this.menu(e.clientX, e.clientY, [['Which one?', close.map((x) => { const v = quantity(x.d.q).get ? fmt(x.d.q, this.ctxOf(x.d, x.point)) : ''; return [`${quantity(x.d.q).name}${v ? ` · ${v}` : ''}`, () => pick(x)]; })]]);
       else pick(h[0]);
     });
     cv.addEventListener('dblclick', (e) => {
@@ -402,7 +419,10 @@ export class LiveLab {
     addEventListener('pointerup', () => { if (!this.drag) return; this.handleEls.get(this.drag.h.key)?.classList.remove('on'); this.drag = null; this.ses.endEdit(); this.controls.enabled = this.active; });
     this.root.addEventListener('click', (e) => { // names on the picture and in the interface open cards
       const l = (e.target as HTMLElement).closest<HTMLElement>('.label'), id = l?.dataset.id;
-      if (id) this.card(id.split('|')[0] as QID, e.shiftKey);
+      if (!id) return;
+      const [q, a, c] = id.split('|'); // the label of a point or of a station also selects it
+      if (q === 'windPt') this.view.probe = { y: Number(a), z: Number(c) }; else if (c) this.select(Number(a), Number(c));
+      this.card(q as QID, e.shiftKey);
     });
     addEventListener('keydown', (e) => {
       if (!this.active) return;
@@ -418,20 +438,32 @@ export class LiveLab {
   }
   private grab(h: Handle, e: PointerEvent) {
     e.preventDefault(); e.stopPropagation();
+    if (h.blade !== undefined && h.blade !== this.view.b) { this.select(h.blade, this.view.i); return; } // the view goes to that blade first
     const [ax, ay] = this.screen(h.pos), [bx, by] = this.screen(h.pos.clone().addScaledVector(h.dir, 0.02));
     let sx = (bx - ax) / 0.02, sy = (by - ay) / 0.02; // pixels per unit
-    const [lo, hi] = LIMITS[h.key], len = Math.hypot(sx, sy), least = 220 / (hi - lo);
+    const [lo, hi] = GRIP_LIMITS(h.key), len = Math.hypot(sx, sy), least = 220 / (hi - lo);
     if (len < least) { if (len < 1e-6) { sx = least; sy = 0; } else { sx *= least / len; sy *= least / len; } } // seen end-on: keep it draggable
-    this.drag = { h, x: e.clientX, y: e.clientY, sx, sy, v0: this.keyValue(h.key), acc: 0 };
+    this.drag = { h, x: e.clientX, y: e.clientY, sx, sy, v0: this.gripValue(h.key), acc: 0 };
     this.controls.enabled = false;
     this.handleEls.get(h.key)?.classList.add('on');
   }
+  /** move whatever the ring holds */
+  private setGrip(k: Handle['key'], v: number) {
+    if (k === 'yaw') { this.ses.turnTo(v, 'drag'); this.sync(); } else if (k.startsWith('cyl')) { const ipc = [...this.ses.p.ipc] as [number, number, number]; ipc[Number(k[3])] = v; this.change({ ipc }, 'drag'); } else if (k !== 'probe') this.setKey(k as NumKey, v, 'drag');
+  }
+  private gripValue(k: Handle['key']) { return k === 'yaw' ? this.ses.heading : k.startsWith('cyl') ? this.ses.p.ipc[Number(k[3])] : k === 'probe' ? 0 : this.keyValue(k as NumKey); }
   private moveDrag(e: PointerEvent) {
+    if (this.drag!.h.key === 'probe') { // follows the pointer over the disc
+      const ray = new THREE.Raycaster(), p = V();
+      ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), this.camera);
+      if (ray.ray.intersectPlane(new THREE.Plane(V(-1, 0, 0), LiveView.PROBE_X), p)) { const r = Math.hypot(p.y - 115, p.z), s = Math.min(1, 85 / Math.max(1, r)); this.view.probe = { y: 115 + (p.y - 115) * s, z: p.z * s }; }
+      return;
+    }
     const d = this.drag!, u = ((e.clientX - d.x) * d.sx + (e.clientY - d.y) * d.sy) / (d.sx * d.sx + d.sy * d.sy);
     d.x = e.clientX; d.y = e.clientY; d.acc += u * (e.shiftKey ? 0.15 : 1);
-    const [lo, hi] = LIMITS[d.h.key];
+    const [lo, hi] = GRIP_LIMITS(d.h.key);
     d.acc = clamp(d.acc, lo - d.v0, hi - d.v0);
-    this.setKey(d.h.key, d.v0 + d.acc, 'drag');
+    this.setGrip(d.h.key, d.v0 + d.acc);
   }
   private drawHandles() {
     this.handles = this.isolate ? [] : this.view.handles(this.ses);
@@ -442,7 +474,7 @@ export class LiveLab {
         e = el('div', 'lv-handle');
         const key = h.key;
         e.onpointerdown = (ev) => { if (ev.button === 0) this.grab(this.handles.find((x) => x.key === key)!, ev); };
-        e.ondblclick = () => { this.change(key === 'pitch' || key === 'rpm' ? { hold: 'controller' } : { [key]: LIVE_DEFAULTS[key] }); };
+        e.ondblclick = () => { if (key === 'probe' || key === 'yaw') return; if (key.startsWith('cyl')) { this.change({ ipc: [0, 0, 0] }); return; } this.change(key === 'pitch' || key === 'rpm' ? { hold: 'controller' } : { [key]: LIVE_DEFAULTS[key as NumKey] }); };
         e.oncontextmenu = (ev) => { ev.preventDefault(); ev.stopPropagation(); this.context(ev.clientX, ev.clientY, this.handles.find((x) => x.key === key)!.q); };
         this.handleEls.set(h.key, e); this.glow.after(e);
       }
@@ -450,8 +482,8 @@ export class LiveLab {
       if (!on) continue;
       used.add(h.key);
       e.style.display = ''; e.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
-      const n = { wind: 'Wind speed', dir: 'Wind direction', shear: 'Vertical shear', shearH: 'Lateral shear', rpm: 'Rotor speed', pitch: 'Pitch' }[h.key], q = { wind: 'wind', dir: 'dir', shear: 'shear', shearH: 'shearH', rpm: 'rpm', pitch: 'pitch' }[h.key] as QID;
-      e.dataset.tip = `${n}: ${this.keyValue(h.key).toFixed(quantity(q).digits)} ${quantity(q).unit}`;
+      const [n, q] = GRIPS[h.key];
+      e.dataset.tip = h.key === 'probe' ? `Wind here: ${fmt(q, this.ctx)}` : h.blade !== undefined ? `${n}: ${this.ses.frame[bAt(h.blade, 'pitch')].toFixed(1)}°, ${fmt('oil', { ...this.ctx, b: h.blade })}` : `${n}: ${this.gripValue(h.key).toFixed(quantity(q).digits)} ${quantity(q).unit}`;
     }
     for (const [k, e] of this.handleEls) if (!used.has(k)) e.style.display = 'none';
   }
@@ -465,17 +497,17 @@ export class LiveLab {
     m.style.left = `${Math.min(x, innerWidth - m.offsetWidth - 8)}px`; m.style.top = `${Math.max(6, Math.min(y, innerHeight - m.offsetHeight - 8))}px`;
   }
   context(x: number, y: number, q: QID | null) {
-    const Y = this.view.layers, G: [string, [string, () => void, boolean?][]][] = [], tog = (t: string, k: 'fn' | 'ft' | 'rootLoads' | 'rotorLoads' | 'wind' | 'profiles' | 'air' | 'triangle' | 'forces' | 'flow' | 'sameScale'): [string, () => void, boolean] => [t, () => { Y[k] = !Y[k]; }, Y[k]];
+    const Y = this.view.layers, G: [string, [string, () => void, boolean?][]][] = [], tog = (t: string, k: 'fn' | 'ft' | 'rootLoads' | 'rotorLoads' | 'wind' | 'profiles' | 'map' | 'seen' | 'air' | 'triangle' | 'forces' | 'flow' | 'sameScale'): [string, () => void, boolean] => [t, () => { Y[k] = !Y[k]; }, Y[k]];
     if (q) {
       const d = quantity(q);
       G.push([`${d.name}${d.get ? ` · ${fmt(q, this.ctx)}` : ''}`, [['Open card', () => this.card(q)], ['Explain this', () => this.explain(q)], ...(d.get ? [['Plot', () => this.addPlot(q)], ['Pin value', () => this.pin(q)], ['Which input matters most?', () => this.which(q)]] as [string, () => void][] : []),
         ...((d.source !== 'Geometry' || this.inside) && !['shadow'].includes(q) ? [[this.isolate === q ? 'Show everything again' : 'Isolate', () => { this.isolate = this.isolate === q ? null : q; }] as [string, () => void]] : [])]]);
     }
-    const blade = q === 'partBlade' || q === 'fn' || q === 'ft' || q === 'shadow' || q === 'mOop' || q === 'mIp';
+    const blade = q === 'U' && this.view.place === 'rotor' || q === 'partBlade' || q === 'fn' || q === 'ft' || q === 'shadow' || q === 'mOop' || q === 'mIp';
     if (this.view.place === 'rotor') {
-      if (blade) G.push([`Blade ${this.view.b + 1}, r = ${rOf[this.view.i].toFixed(0)} m`, [['Fly to this section', () => this.go('section')], ['Ride this blade', () => this.home('blade')], tog('Normal force', 'fn'), tog('Tangential force', 'ft'), tog('Root moments and tip', 'rootLoads')]],
+      if (blade) G.push([`Blade ${this.view.b + 1}, r = ${rOf[this.view.i].toFixed(0)} m`, [['Fly to this section', () => this.go('section')], ['Ride this blade', () => this.home('blade')], tog('Wind at each section', 'seen'), ['Wind along the three blades', () => { this.xaxis = 'radius'; this.addPlot('U'); }], tog('Normal force', 'fn'), tog('Tangential force', 'ft'), tog('Root moments and tip', 'rootLoads')]],
         ['Colour the blade by', (Object.keys(PAINT) as Exclude<Paint, 'none'>[]).map((k) => [quantity(PAINT[k].q).name, () => { Y.paint = Y.paint === k ? 'none' : k; }, Y.paint === k])]);
-      else G.push(['Go inside', [['Hub: pitch system', () => this.go('hub')], ['Nacelle: drivetrain and yaw', () => this.go('nacelle')]]], ['Show', [tog('Thrust, torque, tilt and yaw', 'rotorLoads'), tog('Same scale for all moments', 'sameScale'), tog('Wind arrow', 'wind'), tog('Wind profiles', 'profiles'), tog('Moving air', 'air')]]);
+      else G.push(['Go inside', [['Hub: pitch system', () => this.go('hub')], ['Nacelle: drivetrain and yaw', () => this.go('nacelle')]]], ['Show', [tog('Thrust, torque, tilt and yaw', 'rotorLoads'), tog('Same scale for all moments', 'sameScale'), tog('Wind arrow', 'wind'), tog('Wind profiles', 'profiles'), tog('Wind over the rotor area', 'map'), tog('Wind at each blade section', 'seen'), tog('Moving air', 'air')]]);
     } else if (this.inside) this.insideMenu(G, q);
     else G.push(['Show', [tog('Velocity triangle', 'triangle'), tog('Forces and moment', 'forces'), tog('Air around the section', 'flow')]],
       ['Coefficient curves', [['Lift coefficient', () => this.setPolar('cl')], ['Drag coefficient', () => this.setPolar('cd')], ['Moment coefficient', () => this.setPolar('cm')]]], ['', [['Back to the rotor', () => this.go('rotor')]]]);
@@ -483,8 +515,10 @@ export class LiveLab {
   }
   private insideMenu(G: [string, [string, () => void, boolean?][]][], q: QID | null) {
     const Y = this.view.layers, p = this.ses.p, b = this.view.b, fam = q ? quantity(q).fam : '', near = (k: string): [string, () => void] => [`Look closer`, () => this.home(k)];
-    if (this.view.place === 'hub') G.push([`Pitch of blade ${b + 1}`, [near('front'), [p.stuck === b ? 'Repair this pitch cylinder' : 'Block this pitch cylinder', () => this.change({ stuck: p.stuck === b ? -1 : b }), p.stuck === b], [p.stop ? 'Start again' : 'Emergency stop: feather with the accumulators', () => this.halt(), p.stop]]]);
-    else if (fam === 'Yaw and roof' && q !== 'mSonic' && q !== 'mCooler' && q !== 'mBeacon') G.push(['Yaw', [near('yaw'), [this.ses.aligning ? 'Stop turning' : 'Turn the nacelle to the wind', () => this.align(), this.ses.aligning]]]);
+    if (this.view.place === 'hub') G.push([`Pitch of blade ${b + 1}`, [near('front'), [p.stuck === b ? 'Repair this pitch cylinder' : 'Block this pitch cylinder', () => this.change({ stuck: p.stuck === b ? -1 : b }), p.stuck === b], [this.stopped ? 'Start again' : 'Emergency stop: feather with the accumulators', () => this.halt(), this.stopped]]], ['Oil', [['Plot the pressure and the oil used', () => { this.addPlot('oilUse'); this.addPlot('oil'); }], [p.pump ? 'Stop the pump' : 'Start the pump', () => this.change({ pump: !p.pump }), !p.pump], [p.burst === b ? 'Repair the hose of this blade' : 'Make the hose of this blade leak', () => this.change({ burst: p.burst === b ? -1 : b }), p.burst === b], ['Same pitch on the three blades', () => this.change({ ipc: [0, 0, 0] })]]]);
+    else if (q === 'mHpu' || q === 'oilNac' || q === 'pumpQ') G.push(['Hydraulic unit', [near('oil'), [p.pump ? 'Stop the pump' : 'Start the pump', () => this.change({ pump: !p.pump }), !p.pump], ['Plot pressure and pump', () => { this.addPlot('pumpQ'); this.addPlot('oilNac'); }]]]);
+    else if (q === 'mTrafo' || q === 'mConv') G.push(['Electrical', [near('power'), ['Plot power', () => this.addPlot('pel')]]]);
+    else if (fam === 'Yaw and roof' && q !== 'mSonic' && q !== 'mCooler' && q !== 'mBeacon') G.push(['Yaw', [near('yaw'), [this.ses.aligning ? 'Stop turning' : 'Turn the nacelle to the wind', () => this.align(), this.ses.aligning], ['Follow the wind by itself', () => { this.ses.drive.auto = !this.ses.drive.auto; }, this.ses.drive.auto], ['Plot brakes and yaw moment', () => { this.addPlot('mYawBrake'); this.addPlot('yawTop'); }]]]);
     else if (q === 'mSonic') G.push(['Sonics', [near('roof')]]);
     else if (q === 'mBrg1' || q === 'mBrg2' || q === 'mShaft' || q === 'hubForce') G.push(['Main bearings', [near('front'), ['Show the path of the loads', () => { Y.machineLoads = true; Y.apart = 0; this.addPlot('mBrg1'); this.addPlot('mBrg2'); }], ['Speed and torque of each shaft', () => this.addPlot('shaftTorque')]]]);
     else if (q && /Gen|slip|Slip/.test(q)) G.push(['Generator', [near('generator'), ['Plot slip and power of the rotor winding', () => { this.addPlot('slip'); this.addPlot('mSlip'); }]]]);
@@ -494,12 +528,13 @@ export class LiveLab {
   }
   /** take the machine apart or together, little by little */
   private wanted: number | null = null;
+  private lastHeading = 0;
   private parts(v: number) { this.wanted = v; }
   card(q: QID, add = false) {
-    const same = this.cards.find((c) => c.q === q && c.b === this.view.b && c.i === this.view.i);
+    const same = this.cards.find((c) => c.q === q && c.b === this.view.b && c.i === this.view.i && (q !== 'windPt' || this.cards.length === 1 && !add || (c.pt.y === this.view.probe.y && c.pt.z === this.view.probe.z)));
     if (same) { this.closeCard(same); this.right.prepend(same.el); this.cards.unshift(same); return; }
     while (this.cards.length > (add ? 1 : 0)) this.closeCard(this.cards[this.cards.length - 1]);
-    const d = quantity(q), e = el('div', 'panel lv-card'), c = { q, el: e, b: this.view.b, i: this.view.i };
+    const d = quantity(q), e = el('div', 'panel lv-card'), c = { q, el: e, b: this.view.b, i: this.view.i, pt: { ...this.view.probe } };
     e.innerHTML = `<h3>${d.name}${d.symbol ? `<i>${d.symbol}</i>` : ''}</h3><div class="big" data-k="v"></div><span class="lv-src ${d.source}">${d.source}</span> <span class="lv-key" data-k="w"></span><p>${d.what}</p><dl></dl><div class="links"></div><div class="acts"></div><div class="lv-knobs"></div>`;
     const x = btn('✕', () => this.closeCard(c)); x.className = 'x'; e.append(x);
     const dl = e.querySelector('dl')!, row = (t: string, h: string, k = '') => { dl.append(el('dt', '', t), el('dd', '', h)); if (k) (dl.lastChild as HTMLElement).dataset.k = k; };
@@ -527,13 +562,13 @@ export class LiveLab {
   }
   private closeCard(c: { el: HTMLElement }) { c.el.remove(); this.cards = this.cards.filter((x) => x !== c); if (!this.cards.length) this.isolate = null; }
   private fillCards() {
-    if (this.cards.length === 1) { this.cards[0].b = this.view.b; this.cards[0].i = this.view.i; } // one card follows the selection; two are a comparison
+    if (this.cards.length === 1) { this.cards[0].b = this.view.b; this.cards[0].i = this.view.i; this.cards[0].pt = { ...this.view.probe }; } // one card follows the selection; two are a comparison
     for (const c of this.cards) {
-      const x: Ctx = { ...this.ctx, b: c.b, i: c.i }, d = quantity(c.q), set = (k: string, h: string) => { const n = c.el.querySelector<HTMLElement>(`[data-k="${k}"]`); if (n && n.innerHTML !== h) n.innerHTML = h; };
+      const x: Ctx = { ...this.ctx, b: c.b, i: c.i, pt: c.pt }, d = quantity(c.q), set = (k: string, h: string) => { const n = c.el.querySelector<HTMLElement>(`[data-k="${k}"]`); if (n && n.innerHTML !== h) n.innerHTML = h; };
       const get = d.get, u = d.unit;
       if (get) {
         const s = this.ses.stats((f) => get({ ...x, f }));
-        set('v', `${fmt(c.q, x)}${this.ses.changed && d.source === 'Live model' ? `<small>before ${fmt(c.q, { ...x, f: this.ses.past, p: this.ses.before.p })}</small>` : ''}`);
+        set('v', `${fmt(c.q, x)}${this.ses.changed && (d.source === 'Live model' || c.q === 'windPt') ? `<small>before ${fmt(c.q, { ...x, f: this.ses.past, p: this.ses.before.p })}</small>` : ''}`);
         set('r', `min ${s.min.toFixed(d.digits)} · mean ${s.mean.toFixed(d.digits)} · max ${s.max.toFixed(d.digits)} ${u}`);
       } else set('v', '');
       set('w', place(c.q, x));
@@ -570,11 +605,12 @@ export class LiveLab {
     const P = this.plotsEl;
     P.innerHTML = '';
     const head = el('div', 't', '<span class="lv-key"><b>now</b> · <i>before</i></span>'), s = this.xaxis;
-    head.append(btn(s === 'time' ? 'Time' : 'Azimuth', () => { this.xaxis = s === 'time' ? 'azimuth' : 'time'; this.buildPlots(); }, 'Horizontal axis: last 20 s, or position of the blade'));
+    head.append(btn({ time: 'Time', azimuth: 'Azimuth', radius: 'Radius' }[s], () => { this.xaxis = ({ time: 'azimuth', azimuth: 'radius', radius: 'time' } as const)[s]; this.buildPlots(); }, 'Horizontal axis: last 20 s, position of the blade, or radius (only for quantities of a section)'));
     P.append(head);
     for (const id of this.plots) {
       const q: QID = id === 'polar' ? this.polar : id, d = quantity(q), t = el('div', 't'), a = el('a', '', `${d.name}${id === 'polar' ? ' against angle of attack [°]' : d.unit ? ` [${d.unit}]` : ''}`), cv = el('canvas');
-      a.onclick = cv.onclick = () => this.card(q);
+      a.onclick = () => this.card(q);
+      cv.onclick = (e) => { if (id !== 'polar' && s === 'radius' && d.where === 'section') this.select(this.view.b, stationAt(cv, e.clientX)); this.card(q); };
       cv.dataset.id = id; cv.title = 'Open the card of this curve';
       if (id === 'polar') cv.style.height = '150px';
       t.append(a, btn('✕', () => { this.plots = this.plots.filter((x) => x !== id); this.buildPlots(); }));
@@ -700,7 +736,8 @@ export class LiveLab {
       return;
     }
     if (!this.ses.changed) return;
-    if (stalled && this.view.place === 'section') this.event('stall');
+    if (f[rAt('trip')] && !this.ses.p.stop) this.event(Math.min(...[0, 1, 2].map((b) => f[bAt(b, 'oil')])) < 192 ? 'lowOil' : 'trip');
+    else if (stalled && this.view.place === 'section') this.event('stall');
     else if (this.ses.p.hold === 'controller' && f[rAt('pel')] > 6.95e6 && this.ses.before.frame[rAt('pel')] < 6.5e6) this.event('rated');
     else if (this.view.place === 'rotor' && this.read('clear', true) - this.read('clear', false) > 1) this.event('close');
   }
@@ -708,7 +745,7 @@ export class LiveLab {
   // ------------------------------------------------------------------ frame
   private paintGlow() {
     const show = new Map<Drawn, string>();
-    for (const c of this.cards) for (const d of this.view.drawn) if (d.q === c.q && !d.solid && !this.background(d.q) && (d.blade?.() ?? this.view.b) === this.view.b) show.set(d, '#ffc23d');
+    for (const c of this.cards) for (const d of this.view.drawn) if (d.q === c.q && !d.solid && !this.background(d.q) && (d.blade?.() ?? this.view.b) === this.view.b && (!d.sec || d.sec() === c.i) && (!d.pt || (d.pt().y === c.pt.y && d.pt().z === c.pt.z))) show.set(d, '#ffc23d');
     if (this.hover && !this.hover.d.solid) show.set(this.hover.d, '#ffffff');
     let h = '';
     for (const [d, col] of show) {
@@ -725,13 +762,14 @@ export class LiveLab {
     const out: Label[] = [], c = this.ctx, seen = new Set<QID>(), open = this.cards.map((x) => x.q), hub = this.screen(V(-8.6, 115, 0));
     for (const d of this.view.drawn) {
       if (!d.label || !d.at || seen.has(d.q) || !this.view.visible(d)) continue;
-      if (this.inside && d.solid && (this.view.place === 'hub') !== (d.q === 'mPitchCyl')) continue; // each place names its own parts
-      if (d.q === 'mPitchCyl' && d.blade!() !== this.view.b) continue;
+      if (this.inside && d.solid && (this.view.place === 'hub') !== (d.q === 'mPitchCyl' || d.q === 'oil')) continue; // each place names its own parts
+      if ((d.q === 'mPitchCyl' || d.q === 'oil') && d.blade?.() !== this.view.b) continue;
       if (this.inside && this.view.layers.machineLoads && d.solid && !open.includes(d.q)) continue; // the arrows have their own names
       const q = quantity(d.q), short = this.view.place === 'section' && !open.includes(d.q) && this.hover?.d.q !== d.q;
       const pos = d.at(), far = this.view.place === 'rotor' ? this.screen(pos) : null; // rotor names go outwards, away from the hub
       out.push({ id: `${d.q}|`, pos, color: d.color, ...(far ? { dx: far[0] < hub[0] ? -64 : 64, dy: far[1] < hub[1] ? -40 : 40 } : {}), text: `<b>${short && q.symbol ? q.symbol : SHORT[d.q] ?? q.name}</b>${q.get ? `<em>${fmt(d.q, c)}</em>` : ''}` });
     }
+    if (this.isolate === null) for (const x of this.view.notes(this.ses)) { const at = this.screen(x.pos); out.push({ ...x, dx: x.id.startsWith('U|') ? -24 : 26, dy: at[1] < innerHeight / 2 ? -14 : 14 }); }
     const avoid = [this.left, this.right, this.chain, this.time, this.prof, this.legend].filter((e) => !e.hidden).map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; });
     avoid.push([0, 0, innerWidth, 52]);
     this.labels.update(out, this.camera, innerWidth, innerHeight, this.root.classList.contains('quiet') ? [] : avoid);
@@ -748,6 +786,9 @@ export class LiveLab {
     if (!this.drag || s.playing || s.settle > 0) s.tick(real);
     const run = s.playing || s.settle > 0;
     this.view.update(s, run || this.view.place === 'section' ? Math.min(0.05, real * (run ? Math.max(0.25, s.rate) * 1.5 : 0.5)) : 0, real); // paused: the blade stops, the air keeps passing
+    const turn = (s.heading - this.lastHeading) * Math.PI / 180;
+    this.lastHeading = s.heading;
+    if (turn && !this.riding) for (const p of [this.cam.position, this.controls.target, ...(this.flight.riding ? [] : [this.flight.pos, this.flight.look])]) p.applyAxisAngle(V(0, 1, 0), turn); // the camera stays on the ground, so the nacelle is seen turning
     if (this.wanted !== null) { const Y = this.view.layers, d = this.wanted - Y.apart; Y.apart += Math.sign(d) * Math.min(Math.abs(d), real / 1.6); if (Math.abs(this.wanted - Y.apart) < 1e-4) this.wanted = null; this.sync(); }
     if (this.isolate) for (const d of this.view.drawn) if ((!d.solid || this.inside) && d.q !== this.isolate) d.obj.visible = false;
     this.moveCamera(real);
@@ -763,13 +804,13 @@ export class LiveLab {
     }
     const h = this.mouse.in && !this.drag ? this.hover : null;
     this.tip.hidden = !h;
-    if (h) { const q = h.d.q; this.tip.innerHTML = `${quantity(q).name}${quantity(q).get ? `<em>${fmt(q, { ...this.ctx, b: h.d.blade?.() ?? this.view.b })}</em>` : ''}`; this.tip.style.transform = `translate(${Math.min(innerWidth - 260, this.mouse.x + 16)}px,${this.mouse.y + 18}px)`; }
+    if (h) { const q = h.d.q; this.tip.innerHTML = `${quantity(q).name}${quantity(q).get ? `<em>${fmt(q, this.ctxOf(h.d, h.point))}</em>` : ''}`; this.tip.style.transform = `translate(${Math.min(innerWidth - 260, this.mouse.x + 16)}px,${this.mouse.y + 18}px)`; }
     this.drawHandles(); this.paintLabels(); this.paintGlow();
     if ((this.slow += real) > 0.12) {
       this.slow = 0;
       this.fillCards(); this.fillChain(); this.professorLegend();
       for (const f of this.slowTasks) f();
-      for (const cv of this.plotsEl.querySelectorAll('canvas')) { const id = cv.dataset.id as PlotId; if (id === 'polar') plotPolar(cv, this.ses, this.polar, this.ctx); else plotQuantity(cv, this.ses, id, this.ctx, this.xaxis); }
+      for (const cv of this.plotsEl.querySelectorAll('canvas')) { const id = cv.dataset.id as PlotId; if (id === 'polar') plotPolar(cv, this.ses, this.polar, this.ctx); else if (this.xaxis === 'radius' && quantity(id).where === 'section' && quantity(id).get) plotRadius(cv, this.ses, id, this.ctx); else plotQuantity(cv, this.ses, id, this.ctx, this.xaxis === 'radius' ? 'time' : this.xaxis); }
     }
     this.professor(real);
     const p = this.app.composer.passes[0] as RenderPass; p.scene = this.view.scene; p.camera = this.camera;
@@ -778,9 +819,11 @@ export class LiveLab {
   }
   private legendKey = '';
   private professorLegend() {
-    const m = this.view.layers.paint, on = m !== 'none' && this.view.place === 'rotor', L = this.legend;
+    const Y = this.view.layers, m: Paint = Y.paint !== 'none' ? Y.paint : Y.map || Y.seen ? 'U' : 'none', on = m !== 'none' && this.view.place === 'rotor', L = this.legend;
     L.hidden = !on;
-    if (on && this.legendKey !== m) { this.legendKey = m; const p = PAINT[m]; L.innerHTML = `${quantity(p.q).name}<i></i><span><span>${p.lo}</span><span>${p.hi} ${p.unit}</span></span>`; L.style.cursor = 'pointer'; L.onclick = () => this.card(p.q); }
+    if (!on) return;
+    const p = PAINT[m as Exclude<Paint, 'none'>], key = `${m}${p.lo}`;
+    if (this.legendKey !== key) { this.legendKey = key; const t = (v: number) => (m === 'U' ? v.toFixed(1) : v); L.innerHTML = `${m === 'U' ? 'Local wind' : quantity(p.q).name}<i></i><span><span>${t(p.lo)}</span><span>${t(p.hi)} ${p.unit}</span></span>`; L.style.cursor = 'pointer'; L.onclick = () => this.card(p.q); }
   }
   /** for tests: channel with the attached-flow fraction of the selected section */
   sepIndex() { return sAt(this.view.b, this.view.i, 'f'); }

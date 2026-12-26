@@ -1,11 +1,10 @@
 /** Running experiment: live turbine, "before" turbine, one minute of history, undo and rewind. No drawing here. */
-import layout from '../data/machine.json' with { type: 'json' };
+import { Yaw } from './yaw.ts';
 import { Engine, LIVE_DEFAULTS, FRAME, FRAME_DT, rAt, bAt, type LiveParams } from './engine.ts';
 
 export const LIMITS = {
   wind: [3, 25], dir: [-40, 40], shear: [-0.4, 0.5], shearH: [-0.6, 0.6], veer: [-20, 20], ti: [0, 0.25], rpm: [2, 12], tsr: [3, 12], pitch: [-3, 30],
 } as const;
-const YAW_RATE = layout.yaw.rateDegS;
 export type NumKey = keyof typeof LIMITS;
 
 const HIST = Math.round(60 / FRAME_DT), SNAP = Math.round(2 / FRAME_DT), BINS = 72;
@@ -50,11 +49,13 @@ export class Session {
   /** nacelle turned since the start [deg, towards the right looking downwind], and whether it is following the wind */
   heading = 0;
   aligning = false;
-  yawRate = 0;
+  /** heading asked for by hand, or null */
+  goal: number | null = null;
+  drive = new Yaw();
   private acc = 0;
   private snaps: { n: number; s: ReturnType<Engine['snapshot']>; p: LiveParams }[] = [];
   private pAt: LiveParams[] = new Array(HIST);
-  private undoStack: LiveParams[] = [];
+  private undoStack: { p: LiveParams; heading: number; turned: boolean }[] = [];
   private openEdit = '';
 
   constructor(warm = 40) {
@@ -108,14 +109,27 @@ export class Session {
     this.yaw(n * FRAME_DT);
     this.advance(n);
   }
-  /** the nacelle turns slowly towards the wind: what the rotor feels is the angle between both */
+  /** the nacelle turns with its motors: what the rotor feels is the angle between wind and nacelle */
   private yaw(dt: number) {
-    const d = this.live.p.dir;
-    this.yawRate = 0;
-    if (!this.aligning || !dt) return;
-    if (Math.abs(d) < 1e-3) { this.aligning = false; return; }
-    const step = Math.sign(d) * Math.min(Math.abs(d), YAW_RATE * dt);
-    this.live.p = { ...this.live.p, dir: d - step }; this.heading += step; this.yawRate = step / dt; this.changed = true;
+    if (!dt) return;
+    const d = this.live.p.dir, Y = this.drive, error = this.goal !== null ? this.goal - this.heading : d;
+    const step = Y.step(dt, error, this.aligning || this.goal !== null);
+    if (Y.phase === 4) { this.aligning = false; this.goal = null; }
+    if (Y.phase === 0 && this.aligning && Math.abs(d) <= 0.3) this.aligning = false;
+    if (step) this.turn(step);
+    this.live.ext = [Y.bar, Y.rate, Y.acc, Y.phase, this.heading];
+  }
+  /** move the nacelle by an angle; the wind stays where it is */
+  private turn(step: number) { this.live.p = { ...this.live.p, dir: this.live.p.dir - step }; this.heading += step; this.changed = true; }
+  /** nacelle moved by the hand, without its motors */
+  turnTo(heading: number, tag = '') {
+    if (!tag || tag !== this.openEdit) this.undoStack.push({ p: { ...this.live.p }, heading: this.heading, turned: true });
+    this.openEdit = tag;
+    const h = Math.min(this.live.p.dir + this.heading + 40, Math.max(this.live.p.dir + this.heading - 40, heading));
+    if (this.back >= 0) this.branch();
+    this.goal = null; this.aligning = false; this.turn(h - this.heading); this.live.ext[4] = this.heading;
+    if (!this.playing) this.settle = 12;
+    this.version++;
   }
   private hold(on: boolean) {
     if (this.live.p.holdAzimuth !== on) { this.live.p = { ...this.live.p, holdAzimuth: on }; this.before.p = { ...this.before.p, holdAzimuth: on }; }
@@ -124,7 +138,7 @@ export class Session {
   /** change inputs; changes with the same tag belong to one undo step */
   set(change: Partial<LiveParams>, tag = '') {
     if (this.back >= 0) this.branch();
-    if (!tag || tag !== this.openEdit) { this.undoStack.push(this.live.p); if (this.undoStack.length > 100) this.undoStack.shift(); }
+    if (!tag || tag !== this.openEdit) { this.undoStack.push({ p: { ...this.live.p }, heading: this.heading, turned: false }); if (this.undoStack.length > 100) this.undoStack.shift(); }
     this.openEdit = tag;
     const p = { ...this.live.p, ...change };
     for (const [k, [lo, hi]] of Object.entries(LIMITS) as [NumKey, readonly [number, number]][]) p[k] = Math.min(hi, Math.max(lo, p[k]));
@@ -135,8 +149,11 @@ export class Session {
   }
   endEdit() { this.openEdit = ''; }
   undo() {
-    const p = this.undoStack.pop();
-    if (!p) return false;
+    const u = this.undoStack.pop();
+    if (!u) return false;
+    // the wind keeps its direction over the ground even if the nacelle has turned since
+    const p = { ...u.p, dir: u.p.dir + (u.turned ? 0 : u.heading - this.heading) };
+    if (u.turned) { this.heading = u.heading; this.live.ext[4] = u.heading; this.goal = null; this.aligning = false; }
     this.openEdit = '';
     this.live.p = { ...p, holdAzimuth: this.live.p.holdAzimuth };
     if (!this.playing) this.settle = 12;
@@ -150,7 +167,7 @@ export class Session {
     this.old.buf.set(this.now.buf); this.old.bin.set(this.now.bin); this.old.has.set(this.now.has); this.old.n = this.now.n;
     this.changed = false; this.version++;
   }
-  reset() { this.aligning = false; this.set({ ...LIVE_DEFAULTS }); this.changed = false; this.before.p = { ...LIVE_DEFAULTS }; this.version++; }
+  reset() { this.aligning = false; this.goal = null; this.drive = new Yaw(); this.live.ext = [175, 0, 0, 0, this.heading]; this.set({ ...LIVE_DEFAULTS }); this.changed = false; this.before.p = { ...LIVE_DEFAULTS }; this.version++; }
 
   /** look at an earlier instant, seconds relative to the present (0 = present) */
   look(seconds: number) {

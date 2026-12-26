@@ -13,6 +13,10 @@
   "armX": 8.07,
   "gridHz": 50,
   "poles": 6,
-  "pitchCylinder": { "crank": 0.85, "trunnion": [-1.75, 1.5, -0.68], "eyeDeg": 225 },
-  "yaw": { "motors": 8, "ring": 180, "pinion": 15, "ringRadius": 1.89, "rateDegS": 0.4, "firstDeg": 22.5 }
+  "pitchCylinder": { "crank": 0.85, "trunnion": [-1.75, 1.36, -0.68], "eyeDeg": 225 },
+  "accumulator": { "x": -2.8, "r": 1.0, "halfAngle": 0.19 },
+  "valves": { "x": -2.33, "r": 0.66 },
+  "yaw": { "motors": 8, "ring": 180, "pinion": 15, "ringRadius": 1.89, "rateDegS": 0.4, "firstDeg": 22.5, "pinionY": 0.02, "motorY": 0.52 },
+  "hydraulics": { "x": 2.0, "z": -2.55, "onBar": 200, "offBar": 260 },
+  "electric": { "transformerX": 5.4, "transformerZ": -2.30, "converterX": 7.85, "converterZ": -2.35 }
 }

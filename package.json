@@ -1,7 +1,7 @@
 {
   "name": "wind-turbine-aero-lab",
   "private": true,
-  "version": "1.6.0",
+  "version": "1.7.0",
   "type": "module",
   "devDependencies": {
     "@fontsource/inter": "^5.3.2",
@@ -24,7 +24,7 @@
     "test": "vitest run",
     "start": "node server.mjs",
     "desktop": "electron .",
-    "installer": "npm run build && electron-builder --win nsis --x64 --publish never"
+    "installer": "npm run build && electron-builder --win nsis --x64 --publish never && node tools/clean_release.mjs"
   },
   "main": "electron/main.mjs",
   "description": "Offline laboratory for wind turbine aerodynamics and aeroelasticity",

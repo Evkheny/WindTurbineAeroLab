@@ -46,3 +46,12 @@
 - Fichas, menús, gráficas y dos visitas guiadas nuevas (texto, sin voz todavía).
 - Velocidad 0.02× para ver girar los ejes rápidos.
 - Corregido: un fotograma en negro cada vez que cambiaba la resolución automática.
+
+## 1.7.0 — 2026-12-26
+- 3D model checked part by part: automatic audit of loose parts, gaps and clashes in four positions of rotor, pitch and yaw (`tools/blender_src/check.sh`). Yaw pinions now mesh with the ring; many supports and connections added.
+- New parts: hydraulic power unit, transformer, converter, a pressure gauge for each blade, hoses with moving oil.
+- Live pitch hydraulics: accumulators, pump, cylinder chambers, 200 to 260 bar working band (example), leak and pump failure, protective stop.
+- Yaw in phases: brakes release, motors turn, brakes hold. The nacelle and each pitch cylinder can be moved with the mouse.
+- Wind at any point: values on every arrow, coloured map of the rotor area, probe, wind at each blade section, plots along the radius.
+- Controller: large wind changes no longer cause a runaway; a stopped machine can be started again; wind changes at 1 m/s per second at most.
+- An update removes the downloaded installers of earlier versions; builds keep only the latest installer.

@@ -3,7 +3,8 @@
  * click, and without network the start-up check fails silently: the laboratory itself works offline.
  */
 import { app, dialog } from 'electron';
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
 import updater from 'electron-updater';
 
 const { autoUpdater } = updater;
@@ -19,11 +20,20 @@ async function ask(message, detail, buttons) {
   return (await dialog.showMessageBox(win, { type: 'info', message, detail, buttons, defaultId: 0, cancelId: buttons.length - 1 })).response;
 }
 
+/** the installer replaces the previous version; the installers it was downloaded with are of no more use (about 130 MB each) */
+function removeOldInstallers() {
+  const dir = process.env.LOCALAPPDATA && join(process.env.LOCALAPPDATA, 'wind-turbine-aero-lab-updater');
+  if (!dir) return;
+  for (const f of ['pending', 'installer.exe', 'current.blockmap']) try { rmSync(join(dir, f), { recursive: true, force: true }); } catch { /* in use: next start */ }
+  log('old installers removed');
+}
+
 export function initUpdates(window) {
   win = window;
   win.on('page-title-updated', (e) => e.preventDefault());
   win.setTitle(title());
   if (!app.isPackaged) return;
+  removeOldInstallers();
   autoUpdater.autoDownload = false;
   autoUpdater.autoInstallOnAppQuit = false;
   autoUpdater.on('update-not-available', async () => {

@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 const ses = new Session(30), view = new LiveView(200, false);
 const glb = readFileSync('src/assets/machine.glb');
 await view.machine.load(glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength) as ArrayBuffer);
-const all: Layers = { ...LAYERS, rotorLoads: true, rootLoads: true, fn: true, ft: true, allBlades: true, machineLoads: true };
+const all: Layers = { ...LAYERS, rotorLoads: true, rootLoads: true, fn: true, ft: true, allBlades: true, machineLoads: true, map: true, seen: true };
 /** scenery that is not an annotation */
 const scenery = (o: THREE.Object3D) => (o as THREE.Mesh).material instanceof THREE.ShaderMaterial || o === (view as unknown as { terrain: THREE.Object3D }).terrain;
 
@@ -40,10 +40,10 @@ describe('inside the machine', () => {
       const f = Float32Array.from(ses.frame); for (let b = 0; b < 3; b++) f[bAt(b, 'pitch')] = pitch;
       view.machine.update(f, new THREE.Vector3(), 'hub', 0, 0, 0, 0, true); view.scene.updateMatrixWorld();
       for (let b = 0; b < 3; b++) {
-        const pin = new THREE.Vector3(0.85 * Math.cos(225 * Math.PI / 180), 1.5, 0.85 * Math.sin(225 * Math.PI / 180)).applyMatrix4(by.H_bearingInner[b].matrixWorld), eye = by.H_rod[b].getWorldPosition(new THREE.Vector3());
+        const pin = new THREE.Vector3(0.85 * Math.cos(225 * Math.PI / 180), 1.36, 0.85 * Math.sin(225 * Math.PI / 180)).applyMatrix4(by.H_bearingInner[b].matrixWorld), eye = by.H_rod[b].getWorldPosition(new THREE.Vector3());
         expect(eye.distanceTo(pin)).toBeLessThan(1e-3);
-        const tail = new THREE.Vector3(-1.5, 0, 0).applyMatrix4(by.H_rod[b].matrixWorld), c = by.H_cylinder[b].worldToLocal(tail);
-        expect(c.x).toBeGreaterThan(-0.42); expect(c.x).toBeLessThan(0.94); expect(Math.hypot(c.y, c.z)).toBeLessThan(1e-3);
+        const tail = new THREE.Vector3(-1.58, 0, 0).applyMatrix4(by.H_rod[b].matrixWorld), c = by.H_cylinder[b].worldToLocal(tail);
+        expect(c.x).toBeGreaterThan(-0.475); expect(c.x).toBeLessThan(0.86); expect(Math.hypot(c.y, c.z)).toBeLessThan(1e-3);
       }
     }
   });
@@ -87,7 +87,7 @@ describe('hands and time machine', () => {
       view.place = place; view.layers = { ...all }; view.update(s, 0, 0);
       const h = view.handles(s);
       expect(h.length).toBeGreaterThanOrEqual(place === 'rotor' ? 5 : 3);
-      for (const x of h) { expect(x.dir.length(), x.key).toBeGreaterThan(0); expect(LIMITS[x.key as NumKey]).toBeDefined(); }
+      for (const x of h) { expect(x.dir.length(), x.key).toBeGreaterThan(0); if (x.key !== 'yaw' && x.key !== 'probe') expect(LIMITS[x.key as NumKey]).toBeDefined(); }
       if (place === 'rotor') {
         const a = h.find((x) => x.key === 'wind')!, p0 = a.pos.clone(), d = a.dir.clone();
         s.set({ wind: s.p.wind + 2 }); view.update(s, 0, 0);

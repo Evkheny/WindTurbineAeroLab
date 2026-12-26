@@ -14,7 +14,7 @@ La interfaz está en inglés.
 - **Barra de tiempo**: vuelve hasta un minuto atrás; si cambias algo, continúa desde ese instante.
 - **Guided tour**: el profesor explica la pantalla. *Elements* (Ctrl+F): buscador de todo lo que se puede consultar.
 - Teclas: Espacio, Ctrl+Z, ← →, 1 2 3, H, Esc.
-- *Film · Analysis · Experiments* lleva a las demás pantallas; *Live laboratory* vuelve.
+- *Film & more* lleva a las demás pantallas; *Live laboratory* vuelve.
 
 ## Modos
 
@@ -104,3 +104,13 @@ the grey reference. "Explain" plays the narration of the tab.
 - Clic en una pieza: ficha. Botón derecho: acercarse, girar despacio, bloquear un cilindro, parar u orientar, según la pieza.
 - **Emergency stop** lleva las tres palas a bandera; **Turn the nacelle to the wind** corrige el error de orientación a 0,4 °/s.
 - Formas y dimensiones son ilustrativas. Los sónicos no muestran lectura porque el flujo detrás del rotor aún no está calculado.
+
+## Viento, aceite y giro a mano (1.7.0)
+
+- **Viento en cada punto:** cada flecha de los perfiles lleva su valor. Clic: ficha con la parte debida al shear vertical y al lateral. **Wind over the rotor area** pinta el mapa del disco; el anillo **Probe** se arrastra por él.
+- **Viento en cada sección:** **Wind at each blade section** dibuja lo que ve cada tramo de la pala. En las gráficas, pulse **Time** hasta **Radius** para verlo a lo largo de las tres palas.
+- **Cilindros:** en **Hub**, arrastre el anillo del extremo del vástago; solo gira esa pala. **Same pitch on the three blades** lo deshace.
+- **Presión:** vista **Gauge**. La aguja baja cuando el cilindro gasta aceite y sube cuando trabaja la bomba. Pruebe **Hydraulic pump available** y **Leaking hose on this blade**.
+- **Góndola:** arrastre el anillo junto a la torre (en Rotor, el de detrás de la góndola); el viento no cambia de dirección sobre el terreno. **Follow the wind by itself** activa la orientación automática.
+- **Transformer** y **Oil** en la barra de Nacelle abren la carcasa por el otro lado.
+- Tras una parada, **Start again** vuelve a arrancar.

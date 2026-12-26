@@ -7,6 +7,9 @@
  * World axes: x downwind, y up, z to the right when looking downwind. Azimuth 0 = blade up, clockwise from upwind.
  */
 import { DEG, RPM } from '../physics/turbine.ts';
+import { HYD, step as oilStep, filled, pressure, speedLimit, chambers, type Hydraulics } from './hydraulics.ts';
+import { cylinder } from './machine.ts';
+import tables from '../data/control170.json' with { type: 'json' };
 import { rng, wakeShape, type WindParams } from '../physics/wind.ts';
 import { newStall, sectionCoef, prandtl, inductionFromCt, type Coef, type Stall } from '../physics/aero.ts';
 import {
@@ -27,19 +30,49 @@ export interface LiveParams {
   stop: boolean;
   /** blade whose pitch does not move, or -1 */
   stuck: number;
+  // ---- generic controller, every function can be switched
+  /** gains of the pitch loop relative to the starting tuning */
+  kp: number; ki: number;
+  /** pitch gains reduced at high pitch, where the blade is more effective */
+  sched: boolean;
+  /** time constant of the filter on generator speed [s] */
+  lag: number;
+  /** speed signal without the first tower frequency */
+  notch: boolean;
+  /** above rated: constant power instead of constant torque */
+  constPower: boolean;
+  /** generator torque against the drivetrain oscillation; pitch against the fore-aft motion of the tower */
+  dtDamper: boolean; twDamper: boolean;
+  /** individual pitch against tilt and yaw */
+  indiv: boolean;
+  /** thrust limit, as a fraction of the highest steady thrust */
+  thrustLimit: boolean; thrustMax: number;
+  /** distance guard: collective pitch when the tip passes closer than gapMin [m] */
+  guard: boolean; gapMin: number;
+  /** power limit asked by the operator, fraction of rated */
+  powerMax: number;
+  /** grid connected; protection stops the machine on overspeed or grid loss */
+  grid: boolean; protect: boolean;
+  /** hydraulic pitch system: pump available, blade with a broken hose (-1 none) */
+  pump: boolean; burst: number;
 }
 export const LIVE_DEFAULTS: LiveParams = {
   wind: 9, dir: 0, shear: 0.2, shearH: 0, veer: 0, ti: 0, wake: false, wakeZ: 0.5, wakeY: 0,
   hold: 'controller', rpm: M170.ratedRpm, tsr: M170.tsrOpt, pitch: 0, ipc: [0, 0, 0],
   tower: true, gravity: true, stall: true, inflow: true, flexBlades: true, flexTower: true, holdAzimuth: false, stop: false, stuck: -1,
+  kp: 1, ki: 1, sched: true, lag: 0.3, notch: false, constPower: false, dtDamper: false, twDamper: false, indiv: false,
+  thrustLimit: false, thrustMax: 0.85, guard: false, gapMin: 10, powerMax: 1, grid: true, protect: true, pump: true, burst: -1,
 };
 
 /** channels per blade station */
 export const SCH = ['U', 'Wn', 'Wt', 'Vs', 'Vn', 'Vt', 'Vrel', 'phi', 'alpha', 'cl', 'cd', 'cm', 'f', 'cv', 'tau', 'lift', 'drag', 'fn', 'ft', 'm', 'a', 'ap', 'F', 'Vlat'] as const;
 /** channels per blade */
-export const BCH = ['azimuth', 'pitch', 'q0', 'q1', 'q2', 'flap', 'edge', 'aeroFlap', 'aeroEdge', 'mTors', 'mOop', 'mIp', 'tipOop', 'tipIp', 'clear', 'wind', 'fShear', 'gravEdge', 'mPitch'] as const;
+export const BCH = ['azimuth', 'pitch', 'q0', 'q1', 'q2', 'flap', 'edge', 'aeroFlap', 'aeroEdge', 'mTors', 'mOop', 'mIp', 'tipOop', 'tipIp', 'clear', 'wind', 'fShear', 'gravEdge', 'mPitch', 'oil', 'pHead', 'pRod', 'oilUse', 'gasT', 'pitchRate'] as const;
 /** rotor and tower channels. hFx, hFy, hFz: force of the rotor on the shaft at the hub centre along the shaft (downwind), up and right, weight included */
-export const RCH = ['t', 'psi', 'rpm', 'torque', 'power', 'thrust', 'tilt', 'yaw', 'cp', 'ct', 'genTorque', 'genRpm', 'pel', 'ttFA', 'ttSS', 'pitch', 'tsr', 'twrFA', 'twrSS', 'windHub', 'aAvg', 'shaftTorque', 'hFx', 'hFy', 'hFz'] as const;
+export const RCH = ['t', 'psi', 'rpm', 'torque', 'power', 'thrust', 'tilt', 'yaw', 'cp', 'ct', 'genTorque', 'genRpm', 'pel', 'ttFA', 'ttSS', 'pitch', 'tsr', 'twrFA', 'twrSS', 'windHub', 'aAvg', 'shaftTorque', 'hFx', 'hFy', 'hFz',
+  'mode', 'speedErr', 'pitchP', 'pitchI', 'pitchMin', 'dampQ', 'dampPitch', 'ttVel', 'gust', 'ipcTilt', 'ipcYaw', 'gapPass', 'oilNac', 'pumpQ', 'trip', 'yawBar', 'yawRate', 'yawAcc', 'yawPhase', 'heading'] as const;
+/** state of the controller: channel 'mode' */
+export const MODES = ['Speed held by hand', 'Start-up', 'Optimum torque', 'Speed held with torque', 'Full load: pitch', 'Stop'] as const;
 export type SC = (typeof SCH)[number]; export type BC = (typeof BCH)[number]; export type RC = (typeof RCH)[number];
 const idx = <T extends string>(a: readonly T[]) => Object.fromEntries(a.map((n, i) => [n, i])) as Record<T, number>;
 export const SX = idx(SCH), BX = idx(BCH), RX = idx(RCH);
@@ -57,8 +90,20 @@ const CP_OPT = 0.48;
 export const K_OPT = 0.5 * RHO * SWEPT * CP_OPT * (RROT / M170.tsrOpt) ** 3; // torque = K w^2 at optimum tip-speed ratio
 const JR = 3 * SECS.reduce((s, _, i) => s + massOf[i] * (rOf[i] * Math.cos(CONE)) ** 2 * dr[i], 0) + M170.hubIner, JG = M170.genIner;
 
-const GUST = 2;
+export let GUST = 1;
+export const setGust = (v: number) => { GUST = v; };
 export const GAINS = { kp: 2.5, ki: 0.35, gs: 11 };
+/** overspeed that stops the machine, relative to rated */
+export const TRIP = 1.2;
+/** the machine rides through a grid loss shorter than this [s] */
+export const RIDE = 1;
+export const DT_FREQ = Math.sqrt(M170.dtSpring * (1 / JR + 1 / JG)), TW_FREQ = Math.sqrt(TOWER.K / TOWER.M); // [rad/s]
+export const NOTCH = [0.05, 0.4]; // damping of numerator and denominator
+const DTD = 0.6 * Math.sqrt(M170.dtSpring * JG), TWD = 3.5, IPC_KI = 1.1e-7, IPC_MAX = 4;
+export const TUNE = { twd: 3.5, lead: 0.8 };
+/** normalised extreme operating gust of IEC 61400-1, 10.5 s long */
+export const GUST_TIME = 10.5;
+export const gustShape = (t: number) => (t < 0 || t > GUST_TIME ? 0 : -0.37 * Math.sin(3 * Math.PI * t / GUST_TIME) * (1 - Math.cos(2 * Math.PI * t / GUST_TIME)));
 const NTB = 20;
 /** frozen unit-variance turbulence, the same for every engine with the same seed */
 function turbulence(seed: number) {
@@ -79,17 +124,27 @@ interface State {
   t: number; tt: number; psi: number; w: number; wg: number; twist: number; wdot: number;
   q: Float64Array; qd: Float64Array; qdd: Float64Array;
   wn: Float64Array; wt: Float64Array; zn: Float64Array; zt: Float64Array;
-  stall: Stall[]; pitch: number[]; pitchI: number; torqueI: number; wFilt: number;
+  stall: Stall[]; pitch: number[]; pitchI: number; torqueI: number; wFilt: number; wa: number;
   /** torque in the main shaft */
   shaftQ: number;
   tx: number[]; tv: number[]; ta: number[]; aAvg: number;
   /** wind reaching the rotor: follows the input at up to GUST m/s per second, because no real gust is a step */
   uw: number;
+  /** running gust: start and size [m/s], and its present value */
+  g0: number; gA: number; ug: number;
+  /** protection has stopped the machine */
+  trip: boolean; held: boolean; lost: number; dip: number;
+  /** filters of the controller, wind averaged over the rotor, measured root moments, distance guard */
+  nx: number[]; bx: number[]; hv: number; hx: number; pmin: number; uAvg: number; rm: number[]; it: number; iy: number; guard: number; gap: number[]; lastGap: number;
+  /** pitch hydraulics; pitching moment of each blade [Nm] and speed of its pitch [deg/s] */
+  oil: Hydraulics; mp: number[]; pd: number[];
 }
 
 export class Engine {
   p: LiveParams;
   s: State;
+  /** state of the yaw manoeuvre, kept by the session: brake pressure [bar], rate [deg/s], acceleration, phase, heading [deg] */
+  ext = [175, 0, 0, 0, 0];
   /** last recorded frame */
   frame = new Float32Array(FRAME);
   private wv = new Float64Array(3);
@@ -109,8 +164,9 @@ export class Engine {
       q: new Float64Array(3 * NM), qd: new Float64Array(3 * NM), qdd: new Float64Array(3 * NM),
       wn: new Float64Array(3 * NS), wt: new Float64Array(3 * NS), zn: new Float64Array(3 * NS), zt: new Float64Array(3 * NS),
       stall: Array.from({ length: 3 * NS }, newStall), pitch: p.ipc.map((v) => v + p.pitch),
-      pitchI: p.hold === 'controller' ? Math.max(0, (p.wind - 10.8) * 2.2) * DEG : 0, torqueI: 0, wFilt: w,
+      pitchI: p.hold === 'controller' ? Math.max(0, (p.wind - 10.8) * 2.2) * DEG : 0, torqueI: 0, wFilt: w, wa: 0,
       shaftQ: 0, tx: [0, 0], tv: [0, 0], ta: [0, 0], aAvg: 0.3, uw: p.wind,
+      g0: -1e9, gA: 0, ug: 0, trip: false, held: false, lost: 0, dip: -1, nx: [0, 0], bx: [0, 0], hv: 0, hx: 0, pmin: 0, uAvg: p.wind, rm: [0, 0, 0], it: 0, iy: 0, guard: 0, gap: [99, 99, 99], lastGap: NaN, oil: filled(), mp: [0, 0, 0], pd: [0, 0, 0],
     };
   }
   private targetSpeed() {
@@ -119,13 +175,18 @@ export class Engine {
     if (p.hold === 'tsr') return opt;
     return Math.min(rated, Math.max(0.3, M170.tsrOpt * p.wind / RROT));
   }
+  /** pressures in both sides of a pitch cylinder [Pa] and oil that it takes [m3/s] */
+  chamber(b: number) {
+    const s = this.s, c = cylinder(s.pitch[b]);
+    return chambers(pressure(s.oil, b), -s.mp[b] / c.arm, s.pd[b] * DEG * c.arm);
+  }
   snapshot(): State { return structuredClone(this.s); }
   restore(s: State) { this.s = structuredClone(s); }
 
   /** undisturbed wind at a world point, without the tower */
   windAt(y: number, z: number, out: Float64Array, turb = 0) {
     const p = this.p;
-    let u = this.s.uw * Math.pow(Math.max(5, y) / HUBH, p.shear) * (1 + p.shearH * z / (2 * RROT));
+    let u = (this.s.uw + this.s.ug) * Math.pow(Math.max(5, y) / HUBH, p.shear) * (1 + p.shearH * z / (2 * RROT));
     if (p.wake) {
       const dy = y - HUBH - p.wakeY * 2 * RROT, dz = z - p.wakeZ * 2 * RROT;
       u *= 1 - this.wake.c * Math.exp(-(dy * dy + dz * dz) / (2 * this.wake.sigma ** 2));
@@ -144,6 +205,7 @@ export class Engine {
   step(record: boolean) {
     const p = this.p, s = this.s, out = this.frame;
     s.uw += Math.max(-GUST * DT, Math.min(GUST * DT, p.wind - s.uw));
+    s.ug = s.gA * gustShape(s.t - s.g0);
     const wk = `${p.ti}`;
     if (wk !== this.wakeKey) {
       this.wakeKey = wk;
@@ -239,6 +301,7 @@ export class Engine {
         }
       }
       windSum += wm / wl / 3;
+      if (b === 2) s.uAvg += (windSum - s.uAvg) * DT / 1;
       if (record) out[bAt(b, 'wind')] = wm / wl;
       if (p.flexBlades) this.bend(b, nb, et, ct, st, w2);
       else for (let m = 0; m < NM; m++) s.q[b * NM + m] = s.qd[b * NM + m] = s.qdd[b * NM + m] = 0;
@@ -259,8 +322,9 @@ export class Engine {
     if (record) {
       const v = Math.max(1, s.uw), qd = 0.5 * RHO * SWEPT;
       const r = [s.t, s.psi, w / RPM, Q, Q * w, thrust, 0, 0, Q * w / (qd * v ** 3), thrust / (qd * v * v), Qg, s.wg / RPM,
-        Qg * s.wg * EFF, s.tx[0], s.tx[1], (s.pitch[0] + s.pitch[1] + s.pitch[2]) / 3, w * RROT / v,
-        FA * HUBH + tilt, Fz * HUBH + Q, windSum, s.aAvg, s.shaftQ, 0, 0, 0];
+        (p.grid && s.t >= s.dip && !s.trip ? Qg * s.wg * EFF : 0), s.tx[0], s.tx[1], (s.pitch[0] + s.pitch[1] + s.pitch[2]) / 3, w * RROT / v,
+        FA * HUBH + tilt, Fz * HUBH + Q, windSum, s.aAvg, s.shaftQ, 0, 0, 0,
+        this.o.mode, (s.wg - M170.ratedRpm * RPM) / RPM, this.o.P / DEG, s.pitchI / DEG, s.pmin, this.o.dq, this.o.dp, s.tv[0], s.ug, s.it, s.iy, s.lastGap, s.oil.nac / 1e5, s.oil.q * 6e4, +s.trip, ...this.ext];
       // hub moments including weight and inertia of the blades: from the root loads
       let t = 0, y = 0;
       const h = [0, p.gravity ? -M170.hubMass * G : 0, 0];
@@ -344,39 +408,96 @@ export class Engine {
       azimuth: ((psi / DEG) % 360 + 360) % 360, pitch: s.pitch[b], q0: q[o], q1: q[o + 1], q2: q[o + 2],
       flap: oop * ct + ip * st, edge: ip * ct - oop * st, aeroFlap: aF, aeroEdge: aE, mTors: tors, mOop: oop, mIp: ip,
       tipOop: tip[0] + prebendOf[NS - 1] * ct, tipIp: tip[1] + prebendOf[NS - 1] * st, clear, wind: out[bAt(b, 'wind')], fShear: shear, gravEdge: gE,
-      mPitch: ac - tors - (M[0] * sp[0] + M[1] * sp[1] + M[2] * sp[2]),
+      mPitch: 0, oil: pressure(s.oil, b) / 1e5, pHead: 0, pRod: 0, oilUse: 0, gasT: s.oil.T[b] - 273.15, pitchRate: s.pd[b],
     };
+    v.mPitch = s.mp[b] = ac - tors - (M[0] * sp[0] + M[1] * sp[1] + M[2] * sp[2]);
+    const oil = this.chamber(b); v.pHead = oil.head / 1e5; v.pRod = oil.rod / 1e5; v.oilUse = oil.q * 6e4;
     for (const k of BCH) out[bAt(b, k)] = v[k];
+    // what sensors would give to the controller: root moment, and the smallest gap of each pass in front of the tower
+    s.rm[b] = oop;
+    if (Number.isFinite(clear)) s.gap[b] = Math.min(s.gap[b], clear);
+    else if (s.gap[b] < 99) { s.lastGap = s.gap[b]; s.guard = Math.min(12, Math.max(0, s.guard + 0.35 * (this.p.gapMin + 0.3 - s.gap[b]))); s.gap[b] = 99; }
   }
 
+  /** controller outputs kept for the cards */
+  private o = { mode: 0, P: 0, dq: 0, dp: 0, demand: 0 };
+  /** test signal added to the pitch demand [deg], only used to identify the speed loop */
+  probe = 0;
   /** generic public controller, or held speed. Returns the generator torque on the low-speed side */
   private control(Q: number) {
-    const p = this.p, s = this.s, rated = M170.ratedRpm * RPM;
+    const p = this.p, s = this.s, o = this.o, rated = M170.ratedRpm * RPM;
     let Qg = Q, demand = p.pitch;
-    if (p.stop) { demand = 88; Qg = 0; s.torqueI = 0; s.pitchI = Math.max(...s.pitch) * DEG; s.wFilt = s.wg; }
-    else if (p.hold === 'controller') {
-      s.wFilt += (s.wg - s.wFilt) * DT / 0.3;
-      const e = s.wFilt - rated, low = K_OPT * s.wFilt * s.wFilt;
-      const pitchNow = s.pitchI / DEG, gs = 1 / (1 + pitchNow / GAINS.gs); // gain scheduling: pitch acts more strongly at high pitch
+    const add = [0, 0, 0];
+    o.P = o.dq = o.dp = 0; o.mode = 0;
+    const auto = p.hold === 'controller';
+    // protection: overspeed, or grid lost for longer than RIDE
+    const grid = p.grid && s.t >= s.dip;
+    s.lost = grid ? 0 : s.lost + DT;
+    if (auto && p.protect && s.t > 30 && (s.wg > TRIP * rated || s.lost > RIDE || [0, 1, 2].some((b) => pressure(s.oil, b) < HYD.low))) s.trip = true;
+    if (s.held && !p.stop) s.trip = false; // the operator starts the machine again
+    s.held = p.stop;
+    const stop = p.stop || s.trip;
+    if (stop) { demand = 88; Qg = 0; s.torqueI = 0; s.pitchI = Math.max(...s.pitch) * DEG; s.wFilt = s.wg; o.mode = 5; s.it = s.iy = 0; s.nx = [0, 0]; }
+    else if (auto) {
+      s.wFilt += (s.wg - s.wFilt) * DT / p.lag;
+      let e = s.wFilt - rated;
+      if (p.notch) { // second-order notch, semi-implicit
+        const W = TW_FREQ, [zn, zd] = NOTCH, x = s.nx;
+        const y = e - 2 * (zd - zn) * W * x[1];
+        x[1] += (e - 2 * zd * W * x[1] - W * W * x[0]) * DT; x[0] += x[1] * DT;
+        e = y;
+      } else s.nx[0] = s.nx[1] = 0;
+      const QR = RATED_TORQUE * p.powerMax, low = Math.min(K_OPT * s.wFilt * s.wFilt, QR);
+      // lowest pitch allowed by the thrust limit and by the distance guard
+      if (!p.guard) s.guard = 0;
+      s.pmin = Math.max(p.thrustLimit ? pitchForThrust(s.uAvg, p.thrustMax) : 0, s.guard);
+      const pm = s.pmin * DEG;
+      s.pitchI = Math.max(s.pitchI, pm);
+      const pitchNow = s.pitchI / DEG, gs = p.sched ? 1 / (1 + pitchNow / GAINS.gs) : 1; // gain scheduling: pitch acts more strongly at high pitch
       // torque: optimum law below rated speed, speed regulation up to rated torque
-      const fine = pitchNow < 0.05;
-      s.torqueI = Math.min(RATED_TORQUE, Math.max(Math.min(low, RATED_TORQUE), s.torqueI + (fine ? 3.5e6 * e : 2e6 * Math.max(0, e) + 0.2 * RATED_TORQUE) * DT));
-      Qg = Math.min(RATED_TORQUE, Math.max(Math.min(low, RATED_TORQUE), s.torqueI + (fine ? 2.5e7 * e : 0)));
-      if (!fine) Qg = RATED_TORQUE;
-      const full = Qg >= 0.97 * RATED_TORQUE;
-      const kp = GAINS.kp * gs, ki = GAINS.ki * gs;
-      if (full || pitchNow > 0) s.pitchI = Math.min(88 * DEG, Math.max(0, s.pitchI + ki * e * DT));
-      demand = Math.max(0, (s.pitchI + ((full || pitchNow > 0) ? kp * e : 0)) / DEG);
+      const fine = pitchNow < s.pmin + 0.05;
+      s.torqueI = Math.min(QR, Math.max(low, s.torqueI + (fine ? 3.5e6 * e : 2e6 * Math.max(0, e) + 0.2 * RATED_TORQUE) * DT));
+      Qg = Math.min(QR, Math.max(low, s.torqueI + (fine ? 2.5e7 * e : 0)));
+      if (!fine) Qg = QR;
+      const full = Qg >= 0.97 * QR, rush = Math.max(e, e + 3 * s.wa - 0.02 * rated), on = full || !fine || rush > 0.02 * rated; // a rotor that gains speed very fast is pitched before it reaches rated speed
+      if (on && p.constPower) Qg = QR * rated / Math.max(0.7 * rated, s.wFilt);
+      const kp = GAINS.kp * p.kp * gs, ki = GAINS.ki * p.ki * gs;
+      if (on) s.pitchI = Math.min(88 * DEG, Math.max(pm, s.pitchI + ki * rush * DT));
+      o.P = on ? kp * rush : 0;
+      demand = Math.max(s.pmin, (s.pitchI + o.P) / DEG);
+      o.mode = on ? 4 : Qg > low * 1.001 ? 3 : 2;
+      // tower damper: velocity from the high-passed acceleration; blades to feather while the top moves downwind
+      s.hx += (s.ta[0] - s.hx) * DT / 8; s.hv += (s.ta[0] - s.hx - s.hv / 8) * DT;
+      if (p.twDamper && on) { o.dp = Math.max(-1.5, Math.min(1.5, TUNE.twd * (s.hv + TUNE.lead * (s.ta[0] - s.hx)))); demand = Math.max(s.pmin, demand + o.dp); }
+      // individual pitch: tilt and yaw parts of the three root moments, integrated and turned back to the blades
+      if (p.indiv) {
+        let c = 0, d = 0;
+        for (let b = 0; b < 3; b++) { const a = s.psi + b * 2 * Math.PI / 3; c += s.rm[b] * Math.cos(a) * 2 / 3; d += s.rm[b] * Math.sin(a) * 2 / 3; }
+        const r = Math.min(1, Math.max(0, s.wFilt / rated / 0.15 - 5)); // only near rated speed
+        s.it = r * Math.max(-IPC_MAX, Math.min(IPC_MAX, s.it + IPC_KI * c * DT)); s.iy = r * Math.max(-IPC_MAX, Math.min(IPC_MAX, s.iy + IPC_KI * d * DT));
+        const lead = s.w * 0.25; // the actuator answers 0.25 s late
+        for (let b = 0; b < 3; b++) { const a = s.psi + b * 2 * Math.PI / 3 + lead; add[b] = s.it * Math.cos(a) + s.iy * Math.sin(a); }
+      } else s.it = s.iy = 0;
+      demand += this.probe; o.demand = demand;
       const slow = s.wFilt / (0.4 * rated);
-      if (slow < 1) { demand = Math.max(demand, 30 * (1 - slow)); Qg = 0; s.torqueI = 0; } // start-up: pitched to accelerate, no torque
+      if (slow < 1) { demand = Math.max(demand, 30 * (1 - slow)); Qg = 0; s.torqueI = 0; add.fill(0); o.mode = 1; } // start-up: pitched to accelerate, no torque
+      // drivetrain damper: band-passed generator speed
+      const bx = s.bx, W = DT_FREQ, u = s.wg - s.wFilt;
+      bx[1] += (u - 2 * 0.4 * W * bx[1] - W * W * bx[0]) * DT; bx[0] += bx[1] * DT;
+      if (p.dtDamper && Qg > 0) { o.dq = Math.max(-0.1 * RATED_TORQUE, Math.min(0.1 * RATED_TORQUE, DTD * 2 * 0.4 * W * bx[1])); Qg = Math.max(0, Qg + o.dq); }
+      if (!grid) Qg = 0;
     }
+    if (!auto || stop) { s.pmin = 0; s.guard = 0; }
     for (let b = 0; b < 3; b++) {
-      if (b === p.stuck) continue;
-      const v = Math.max(-6, Math.min(6, (demand + p.ipc[b] - s.pitch[b]) / 0.25)); // actuator: 0.25 s lag, 6 deg/s limit
-      s.pitch[b] += v * DT;
+      // start-up: the blades leave feather slowly, so that the pump can follow
+      // actuator: 0.25 s lag, 6 deg/s limit, and no faster than the oil pressure allows
+      const c = cylinder(s.pitch[b]), lim = speedLimit(pressure(s.oil, b), -s.mp[b] / c.arm);
+      const v = b === p.stuck ? 0 : Math.max(o.mode === 1 || (o.mode !== 5 && auto && s.wFilt < 0.85 * rated && s.pitch[b] > 3) ? -1.3 : -6, -lim.back / c.arm / DEG, Math.min(6, lim.out / c.arm / DEG, (demand + p.ipc[b] + (stop ? 0 : add[b]) - s.pitch[b]) / 0.25));
+      s.pitch[b] += v * DT; s.pd[b] = v;
     }
+    oilStep(s.oil, DT, [0, 1, 2].map((b) => this.chamber(b).q), p.pump && (grid || s.lost < 0.05), p.burst);
     const before = s.w;
-    if (p.hold === 'controller' || p.stop) {
+    if (auto || stop) {
       const Qs = s.shaftQ = M170.dtSpring * s.twist + M170.dtDamp * (s.w - s.wg);
       s.w = Math.max(0, s.w + (Q - Qs) / JR * DT);
       s.wg = Math.max(0, s.wg + (Qs - Qg) / JG * DT);
@@ -385,7 +506,7 @@ export class Engine {
       const v = Math.max(-0.12, Math.min(0.12, (this.targetSpeed() - s.w) / 0.5));
       s.w += v * DT; s.wg = s.w; s.twist = Q / M170.dtSpring; s.shaftQ = Q - JR * v; s.torqueI = Math.min(RATED_TORQUE, Q); s.wFilt = s.w; s.pitchI = Math.max(0, p.pitch) * DEG;
     }
-    s.wdot = (s.w - before) / DT;
+    s.wdot = (s.w - before) / DT; s.wa += (s.wdot - s.wa) * DT / 0.4;
     return Qg;
   }
 
@@ -398,6 +519,12 @@ export class Engine {
   }
 }
 
+/** pitch that keeps the steady thrust under a fraction of its highest value, from the table of tools/control_tables.ts */
+function pitchForThrust(wind: number, frac: number) {
+  const T = tables.thrust, lim = frac * T.peak, x = Math.min(T.winds.length - 1.001, Math.max(0, (wind - T.winds[0]) / (T.winds[1] - T.winds[0]))), k = x | 0;
+  const at = (j: number) => { const row = T.kN[j]; if (row[0] <= lim) return 0; for (let i = 1; i < row.length; i++) if (row[i] <= lim) return T.pitch[i - 1] + (row[i - 1] - lim) / (row[i - 1] - row[i]) * (T.pitch[i] - T.pitch[i - 1]); return T.pitch[T.pitch.length - 1]; };
+  return at(k) + (at(k + 1) - at(k)) * (x - k);
+}
 function cross(a: number[], b: number[], acc: number[]) {
   acc[0] += a[1] * b[2] - a[2] * b[1]; acc[1] += a[2] * b[0] - a[0] * b[2]; acc[2] += a[0] * b[1] - a[1] * b[0];
 }

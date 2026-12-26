@@ -84,3 +84,10 @@ Verificación numérica, no validación: no se ha comparado con medidas ni con o
 
 - 51 pruebas automáticas superadas (2026-12-26). Las nuevas comprueban: relación de transmisión y montaje de planetas, dientes engranados en cualquier ángulo, misma potencia en todos los ejes, equilibrio de carcasa y rodamientos, fuerza en el buje = empuje + peso, el vástago dentro del cilindro de 0° a 88°, parada de emergencia (también con una pala bloqueada) y yaw.
 - Ejecutable con ratón real, en este portátil, ventana de 1522 × 838: 60 FPS en Hub y Nacelle con NVIDIA RTX 1000 Ada (Cinematic) y 60 FPS con la Intel Graphics integrada (Balanced). No medido en Iris Xe ni en Windows 10.
+
+## 1.7.0 (numerical checks, not validation with measurements)
+
+- Assembly audit in four poses: no loose part and no clash between bodies that move differently. The hoses drawn by the application are not covered.
+- Piston balance in every phase, oil volumes, adiabatic discharge; 24 m/s with turbulence keeps the three blades between 195 and 262 bar; feathering without pump and without grid; leak without pump ends in a protective stop.
+- Wind changes 5 to 25, 6 to 20, 7 to 14, 9 to 16, 9 to 25 and 24 to 6 m/s: highest speed 16 % above rated, no protective stop.
+- Wind on an arrow equals the wind used by the blade model at the same point (tower influence and turbulence excluded).

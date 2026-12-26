@@ -9,21 +9,21 @@ import { rAt, bAt, sAt, SX } from './engine.ts';
 import { M170, SECS, NS, rOf, spanOf, prebendOf, PHI, AX, UP, APEX, CONE, TILT, RROT, RROOT, RTIP, HUBH, towerRadius } from './model.ts';
 import { MachineView, type Interior } from './machineview.ts';
 import { mechanics, cylinderForce, LAYOUT } from './machine.ts';
-import type { QID } from './registry.ts';
+import { windPoint, type QID } from './registry.ts';
 import type { Session } from './session.ts';
 
 export type Place = 'rotor' | 'section' | Interior;
-export type Paint = 'none' | 'alpha' | 'cl' | 'cd' | 'cm' | 'f' | 'fn';
+export type Paint = 'none' | 'U' | 'alpha' | 'cl' | 'cd' | 'cm' | 'f' | 'fn';
 export interface Layers {
-  wind: boolean; profiles: boolean; air: boolean; rotorLoads: boolean; rootLoads: boolean; fn: boolean; ft: boolean; before: boolean; sameScale: boolean;
+  wind: boolean; profiles: boolean; /** wind over the rotor area, and wind arrows along the blades */ map: boolean; seen: boolean; air: boolean; rotorLoads: boolean; rootLoads: boolean; fn: boolean; ft: boolean; before: boolean; sameScale: boolean;
   flow: boolean; triangle: boolean; forces: boolean; paint: Paint; amp: number; allBlades: boolean;
   /** inside the machine: loads on the shaft line, opening plane and distance between parts, both 0 to 1 */
   machineLoads: boolean; cut: number; apart: number;
 }
-export const LAYERS: Layers = { wind: true, profiles: true, air: true, rotorLoads: false, rootLoads: false, fn: false, ft: false, before: true, sameScale: false, flow: true, triangle: true, forces: true, paint: 'none', amp: 1, allBlades: false, machineLoads: false, cut: 0.55, apart: 0 };
+export const LAYERS: Layers = { wind: true, profiles: true, map: false, seen: true, air: true, rotorLoads: false, rootLoads: false, fn: false, ft: false, before: true, sameScale: false, flow: true, triangle: true, forces: true, paint: 'none', amp: 1, allBlades: false, machineLoads: false, cut: 0.55, apart: 0 };
 
 /** one clickable thing: world polyline (or filled mesh) and its quantity */
-export interface Drawn { q: QID; obj: THREE.Object3D; pts?: () => THREE.Vector3[]; solid?: boolean; blade?: () => number; at?: () => THREE.Vector3; label?: boolean; color?: string; /** its geometry does not change */ still?: boolean }
+export interface Drawn { q: QID; obj: THREE.Object3D; pts?: () => THREE.Vector3[]; solid?: boolean; blade?: () => number; at?: () => THREE.Vector3; label?: boolean; color?: string; /** point of the free wind, or blade station, that it stands for */ pt?: () => { y: number; z: number }; sec?: () => number; /** its geometry does not change */ still?: boolean }
 
 const ax = V(...(AX as [number, number, number])), up = V(...(UP as [number, number, number])), side = V(0, 0, 1), apex = V(...(APEX as [number, number, number]));
 const WX = -100, WS = 2.5; // position of the wind drawings and metres of arrow per m/s
@@ -116,7 +116,7 @@ class LiveBlade {
       if (mu > 0.93 && mu < 0.965) c.setRGB(0.55, 0.09, 0.08);
       if (mode !== 'none') {
         const v = (k: keyof typeof SX) => f[sAt(b, i, k)] * (1 - w) + f[sAt(b, Math.min(NS - 1, i + 1), k)] * w;
-        ramp(mu < 0.17 && mode !== 'fn' ? 0 : paintLevel(mode, mode === 'f' ? v('f') : v(mode)), c);
+        ramp(mu < 0.17 && mode !== 'fn' && mode !== 'U' ? 0 : paintLevel(mode, mode === 'f' ? v('f') : v(mode)), c);
       }
       if (mark >= 0 && Math.abs(s.u - mark) < 0.35) c.setRGB(1, 0.76, 0.24);
       for (let j = 0; j < this.nc; j++) { a[o++] = c.r; a[o++] = c.g; a[o++] = c.b; }
@@ -125,6 +125,7 @@ class LiveBlade {
   }
 }
 export const PAINT: Record<Exclude<Paint, 'none'>, { q: QID; lo: number; hi: number; unit: string }> = {
+  U: { q: 'U', lo: 6, hi: 13, unit: 'm/s' }, // follows the wind at the hub
   alpha: { q: 'alpha', lo: -2, hi: 18, unit: '°' }, cl: { q: 'cl', lo: 0, hi: 2, unit: '' }, cd: { q: 'cd', lo: 0, hi: 0.2, unit: '' }, cm: { q: 'cm', lo: 0, hi: -0.2, unit: '' },
   f: { q: 'f', lo: 1, hi: 0, unit: '' }, fn: { q: 'fn', lo: 0, hi: 10000, unit: 'N/m' },
 };
@@ -158,6 +159,26 @@ class LoadCurtain extends THREE.Group {
     a.needsUpdate = l.needsUpdate = true;
   }
 }
+/** wind over the rotor area as a coloured disc just behind the blades */
+const RINGS = 14, RAYS = 48, MAP_X = APEX[0] + 1.2;
+class WindMap extends THREE.Mesh {
+  constructor() {
+    const g = new THREE.BufferGeometry(), p: number[] = [], t: number[] = [];
+    for (let k = 0; k <= RINGS; k++) for (let j = 0; j <= RAYS; j++) { const r = 4 + (RROT - 4) * k / RINGS, a = 2 * Math.PI * j / RAYS; p.push(MAP_X, HUBH + r * Math.cos(a), r * Math.sin(a)); }
+    for (let k = 0; k < RINGS; k++) for (let j = 0; j < RAYS; j++) { const a = k * (RAYS + 1) + j, b = a + RAYS + 1; t.push(a, b, a + 1, a + 1, b, b + 1); }
+    g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(p.length), 3)); g.setIndex(t);
+    super(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false, toneMapped: false }));
+    this.renderOrder = 4;
+  }
+  paint(level: (y: number, z: number) => number) {
+    const p = this.geometry.getAttribute('position'), c = this.geometry.getAttribute('color') as THREE.BufferAttribute, o = new THREE.Color();
+    for (let k = 0; k < p.count; k++) { ramp(level(p.getY(k), p.getZ(k)), o); c.setXYZ(k, o.r, o.g, o.b); }
+    c.needsUpdate = true;
+  }
+}
+/** stations with a wind arrow, and those that also show the number */
+export const SEEN = [7, 10, 13, 16, 19, 22, 25, NS - 1], NUMBERED = SEEN.filter((_, k) => k % 2 === 1);
+
 function curve(color: number) {
   const l = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color, transparent: true, toneMapped: false, depthTest: false }));
   l.frustumCulled = false; l.renderOrder = 18;
@@ -191,6 +212,10 @@ export class LiveView {
   layers: Layers = { ...LAYERS };
   place: Place = 'rotor';
   b = 0; i = 19;
+  /** point of the free wind being asked about */
+  probe = { y: HUBH + 60, z: 0 };
+  private map = new WindMap(); private mark = new THREE.Mesh(new THREE.TorusGeometry(2.4, 0.35, 10, 40).rotateY(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true, toneMapped: false }));
+  private seen: Arrow[][] = [[], [], []];
 
   constructor(particles = 2000, high = true) {
     const s = this.scene, white = new THREE.MeshStandardMaterial({ color: 0xdfe3e6, roughness: 0.48, metalness: 0.08 });
@@ -209,7 +234,7 @@ export class LiveView {
     Object.assign(shell, { side: THREE.DoubleSide, clippingPlanes: [M.nacPlane] }); Object.assign(nose, { side: THREE.DoubleSide, clippingPlanes: [M.hubPlane] });
     const hh = HUBH, x0 = APEX[0];
     const add = (p: THREE.Object3D, g: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); p.add(o); return o; };
-    add(this.nac, new THREE.CylinderGeometry(2.2, 2.2, 0.5, 48).translate(0, 0, 0), dark, 0, H - 0.35);
+    add(this.nac, new THREE.LatheGeometry([[1.95, -0.25], [2.22, -0.25], [2.22, 0.2], [1.95, 0.2], [1.95, -0.25]].map(([x, y]) => new THREE.Vector2(x, y)), 64), dark, 0, H - 0.35); // collar: hollow, the yaw ring is inside
     add(this.nac, loft([{ x: x0 + 2.9, w: 4.4, h: 4.6, y: hh - 0.35 }, { x: x0 + 3.6, w: 6.0, h: 6.6, y: hh - 0.35 }, { x: x0 + 5.5, w: 6.7, h: 7.1, y: hh - 0.2 }, { x: 4, w: 6.9, h: 7.2, y: hh - 0.15 }, { x: 8.5, w: 6.4, h: 6.6, y: hh }, { x: 9.8, w: 4.9, h: 5, y: hh + 0.3 }], 56, 4.5), shell);
     this.part('partNacelle', this.nac);
     const spin = Array.from({ length: 25 }, (_, k) => new THREE.Vector2(2.55 * Math.sqrt(Math.max(0, 1 - (1 - k / 24) ** 2.2)), -4.3 + 4.6 * k / 24));
@@ -237,9 +262,20 @@ export class LiveView {
     this.line('dir', 'dir', 0x8fe9ff);
     for (const [k, q] of [[0, 'shear'], [1, 'shearH']] as const) {
       this.line(q, q, k ? 0xc9a2ff : 0x35dfff, true);
-      const g = new THREE.Group();
-      for (let j = 0; j < 9; j++) { const a = new Arrow(k ? 0xc9a2ff : 0x35dfff, 0.4); g.add(a); this.prof[k].push(a); }
-      this.reg({ q, obj: g });
+      this.line(`${q}Old`, q, 0xffb84d);
+      for (let j = 0; j < 9; j++) {
+        const a = new Arrow(k ? 0xc9a2ff : 0x35dfff, 0.4), y = k ? HUBH : 25 + 175 * j / 8, z = k ? RROT * (j / 4 - 1) : 0;
+        this.prof[k].push(a); this.pts[`${q}${j}`] = [V(), V()];
+        this.reg({ q: 'windPt', obj: a, pts: () => this.pts[`${q}${j}`], pt: () => ({ y, z }) });
+      }
+    }
+    this.reg({ q: 'windPt', obj: this.map, solid: true, still: true });
+    this.mark.renderOrder = 22;
+    this.reg({ q: 'windPt', obj: this.mark, pts: () => this.pts.mark, pt: () => this.probe });
+    for (let b = 0; b < 3; b++) for (const i of SEEN) {
+      const a = new Arrow(0xffffff, 0.3), key = `seen${b}_${i}`;
+      this.seen[b].push(a); this.pts[key] = [V(), V()];
+      this.reg({ q: 'U', obj: a, blade: () => b, sec: () => i, pts: () => this.pts[key] });
     }
     const ag = new THREE.BufferGeometry();
     this.airP = new Float32Array(this.airN * 3);
@@ -294,7 +330,7 @@ export class LiveView {
   }
   private line(key: string, q: QID, color: number, label = false) {
     const l = (this.L[key] = curve(color));
-    this.reg({ q, obj: l, pts: () => this.pts[key], label, color: '#' + color.toString(16).padStart(6, '0'), at: () => this.pts[key][key === 'shear' || key === 'shearH' ? this.pts[key].length - 1 : this.pts[key].length >> 1] });
+    this.reg({ q, obj: l, pts: () => this.pts[key], label, color: '#' + color.toString(16).padStart(6, '0'), at: () => this.pts[key][key.startsWith('shear') ? this.pts[key].length - 1 : this.pts[key].length >> 1] });
   }
   private toWorld(p?: THREE.Vector3) { return (p ? p.clone() : V()).applyMatrix4(this.lab.group.matrixWorld); }
   /** polyline of an item of the section laboratory in world coordinates */
@@ -356,9 +392,26 @@ export class LiveView {
       const vec = (q: THREE.Vector3) => V(Math.cos(veer(q.y)), 0, Math.sin(veer(q.y))).multiplyScalar(at(q.y, q.z) * WS);
       this.pts[key] = Array.from({ length: 33 }, (_, j) => { const q = pt(j / 32); return q.add(vec(q)); });
       this.setLine(key, ro && Y.profiles);
-      this.prof[k].forEach((a, j) => { const q = pt(j / 8); a.set(q, vec(q)); });
-      this.prof[k][0].parent!.visible = ro && Y.profiles;
+      this.prof[k].forEach((a, j) => { const q = pt(j / 8), w = vec(q); a.set(q, w); this.pts[`${key}${j}`] = [q, q.clone().add(w)]; this.show(a, ro && Y.profiles); });
+      const o = ses.before.p; // the profile before the change
+      this.pts[`${key}Old`] = Array.from({ length: 33 }, (_, j) => { const q = pt(j / 32), w = windPoint(o, q.y, q.z); return q.add(V(Math.cos(w.dir * DEG), 0, Math.sin(w.dir * DEG)).multiplyScalar(w.u * WS)); });
+      this.setLine(`${key}Old`, ro && Y.profiles && Y.before && ses.changed);
     }
+    // wind over the disc, probe, and wind that reaches each station of the blade
+    PAINT.U.lo = 0.6 * U; PAINT.U.hi = 1.4 * U;
+    this.map.visible = ro && Y.map; this.mark.visible = ro && Y.map;
+    if (this.map.visible) {
+      this.map.paint((y, z) => paintLevel('U', at(y, z)));
+      this.mark.position.set(MAP_X, this.probe.y, this.probe.z);
+    }
+    this.pts.mark = Array.from({ length: 13 }, (_, k) => V(MAP_X, this.probe.y + 2.4 * Math.cos(k * Math.PI / 6), this.probe.z + 2.4 * Math.sin(k * Math.PI / 6)));
+    for (let k = 0; k < 3; k++) SEEN.forEach((i, j) => {
+      const a = this.seen[k][j], on = ro && Y.seen && (k === b || Y.allBlades);
+      if (!on) { a.visible = false; return; }
+      const F = sectionFrame(f, k, i, Y.amp), u = f[sAt(k, i, 'U')], w = F.nb.clone().multiplyScalar(u * WS), from = F.axis.clone().sub(w);
+      a.set(from, w); this.pts[`seen${k}_${i}`] = [from, F.axis];
+      ramp(paintLevel('U', u), ((a.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial).color);
+    });
     this.air.visible = ro && Y.air;
     if (this.air.visible) this.moveAir(ses, real, at);
     // rotor ring
@@ -457,9 +510,26 @@ export class LiveView {
     pos.needsUpdate = col.needsUpdate = true;
   }
 
+  /** numbers written next to the wind drawings: [identifier, position, colour, text] */
+  notes(ses: Session): { id: string; pos: THREE.Vector3; color: string; text: string }[] {
+    const out: { id: string; pos: THREE.Vector3; color: string; text: string }[] = [], Y = this.layers, p = ses.p, f = ses.frame;
+    if (this.place !== 'rotor') return out;
+    const at = (y: number, z: number, pos: THREE.Vector3, color: string, name: string) => out.push({ id: `windPt|${y}|${z}`, pos, color, text: `<b>${name}</b><em>${windPoint(p, y, z).u.toFixed(1)} m/s</em>` });
+    if (Y.profiles) {
+      for (const [j, name] of [[0, '25 m'], [4, '113 m'], [8, '200 m']] as const) at(25 + 175 * j / 8, 0, this.pts[`shear${j}`][1], '#35dfff', name);
+      for (const [j, name] of [[0, 'Left'], [8, 'Right']] as const) at(HUBH, RROT * (j / 4 - 1), this.pts[`shearH${j}`][1], '#c9a2ff', name);
+    }
+    if (Y.map) at(this.probe.y, this.probe.z, V(MAP_X, this.probe.y, this.probe.z), '#ffffff', 'Probe');
+    if (Y.seen) for (const i of NUMBERED) out.push({ id: `U|${this.b}|${i}`, pos: this.pts[`seen${this.b}_${i}`][0], color: '#8fe9ff', text: `<b>${rOf[i].toFixed(0)} m</b><em>${f[sAt(this.b, i, 'U')].toFixed(1)} m/s</em>` });
+    return out;
+  }
+  /** plane where the probe moves */
+  static readonly PROBE_X = MAP_X;
+
   /** points where the hand can grab, with the world direction of +1 unit of the quantity */
   handles(ses: Session): Handle[] {
     const f = ses.frame, p = ses.p;
+    const back = (x: number, y: number, z = 0): Handle => ({ q: 'heading', key: 'yaw', pos: V(x, y, z).add(this.nac.position), dir: V(-z * DEG, 0, x * DEG) }); // seen from the ground, which stays still
     if (this.place === 'rotor') {
       const d = p.dir * DEG, tip = this.pts.wind[1], out: Handle[] = [];
       if (this.layers.wind) {
@@ -471,6 +541,8 @@ export class LiveView {
         out.push({ q: 'shear', key: 'shear', pos: top, dir: V(p.wind * Math.pow(y / HUBH, p.shear) * Math.log(y / HUBH) * WS, 0, 0) });
         out.push({ q: 'shearH', key: 'shearH', pos: right, dir: V(p.wind * 0.5 * WS, 0, 0) });
       }
+      out.push(back(12.5, HUBH + 2));
+      if (this.layers.map) out.push({ q: 'windPt', key: 'probe', pos: V(MAP_X, this.probe.y, this.probe.z), dir: V(0, 1, 0) });
       const a = f[rAt('rpm')] / 12 * FULL;
       out.push({ q: 'rpm', key: 'rpm', pos: this.ringPoint(a), dir: up.clone().multiplyScalar(-Math.sin(a)).addScaledVector(side, Math.cos(a)).multiplyScalar(17 * FULL / 12) });
       if (this.layers.rootLoads) {
@@ -479,6 +551,12 @@ export class LiveView {
       }
       return out;
     }
+    if (this.place === 'nacelle') return this.layers.apart > 0.02 ? [] : [back(2.6, HUBH - 3.4, 2.6 * this.machine.open)];
+    if (this.place === 'hub') return this.layers.apart > 0.02 ? [] : [0, 1, 2].map((b) => { // +1 degree moves the rod eye along its circle
+      const g = Float32Array.from(f); g[bAt(b, 'pitch')] += 1;
+      const pos = this.machine.rod(b, f)[1];
+      return { q: 'mPitchCyl', key: `cyl${b}` as Handle['key'], pos, dir: this.machine.rod(b, g)[1].sub(pos), blade: b };
+    });
     if (this.place !== 'section') return [];
     if (!this.layers.triangle) return [];
     const F = sectionFrame(f, this.b, this.i), L = this.lab, s = sectionState(f, this.b, this.i), be = s.beta * DEG;
@@ -493,4 +571,4 @@ export class LiveView {
     ];
   }
 }
-export interface Handle { q: QID; key: 'wind' | 'dir' | 'shear' | 'shearH' | 'rpm' | 'pitch'; pos: THREE.Vector3; dir: THREE.Vector3 }
+export interface Handle { q: QID; key: 'wind' | 'dir' | 'shear' | 'shearH' | 'rpm' | 'pitch' | 'yaw' | 'probe' | 'cyl0' | 'cyl1' | 'cyl2'; blade?: number; pos: THREE.Vector3; dir: THREE.Vector3 }

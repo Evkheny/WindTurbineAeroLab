@@ -98,3 +98,19 @@ Las formas son genéricas. Una sola lista de cotas y dientes (`src/data/machine.
 - **Generador:** deslizamiento con red de 50 Hz y seis polos (supuestos); Ps = Pe/(1−s), Pr = −s·Ps. No modela la desconexión lejos del sincronismo.
 - **Yaw:** momento en la cabeza de torre repartido por igual entre ocho piñones; velocidad de giro ilustrativa.
 - **Parada de emergencia:** par del generador nulo y palas a 88°.
+
+## Pitch hydraulics (1.7.0)
+
+Structure after Liniger et al. (2018) and arXiv 2312.09018: pump in the nacelle, rotary union, and per blade accumulators, proportional valve and differential cylinder.
+- Gas: p V / T = constant; the first law gives the temperature, with heat exchange with the wall (time constant 40 s).
+- Extending: rod-side oil returns to the supply, so only the rod volume is used. If less than 25 bar are left for the valve, the rod side goes to the tank: more force, more oil (our choice).
+- Orifice law for the valve; chambers are quasi-steady; no pressure waves. Pump on below 200 bar and off above 260 bar (example band); protective stop below 190 bar.
+- Bore, rod, bottle volume, pump flow and leakage are illustrative.
+
+## Yaw (1.7.0)
+
+Phases: brakes release to residual pressure, motors accelerate, constant 0.4 deg/s, stop, brakes hold. Pinion load = (yaw moment + brake friction + inertia) / 8, shared equally. Friction of the yaw bearing is inside the brake term. Pressures and areas are illustrative, sized to hold the largest yaw moment of the model at 24 m/s with turbulence.
+
+## Controller start-up and large gusts (1.7.0)
+
+When the rotor accelerates quickly the speed error is advanced by 3 s times the acceleration, so that the blades move before rated speed. Below 85 % of rated speed the blades leave feather at 1.3 deg/s at most, so that the pump can follow.

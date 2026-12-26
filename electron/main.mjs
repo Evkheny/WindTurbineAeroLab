@@ -74,7 +74,7 @@ async function runSelftest(win, errors) {
     // inside the machine: every view, a real click on a gear, an emergency stop and the nacelle turning to the wind
     const inside = live.inside = {};
     await js(`__lab.live.hold('controller'); __lab.live.change({ wind: 12 }); __lab.live.go('nacelle'); 1`); await pause(3500);
-    for (const v of ['three', 'front', 'gearbox', 'generator', 'yaw', 'roof']) { await js(`__lab.live.home('${v}'); 1`); await pause(2200); await shot(`nacelle_${v}.png`); }
+    for (const v of ['three', 'front', 'gearbox', 'generator', 'yaw', 'oil', 'power', 'roof']) { await js(`__lab.live.home('${v}'); 1`); await pause(2200); await shot(`nacelle_${v}.png`); }
     await js(`__lab.live.home('gearbox'); 1`); await pause(2000);
     const c = [innerCenter[0] - 40, innerCenter[1] + 20];
     mouse('mouseMove', ...c); mouse('mouseDown', ...c); mouse('mouseUp', ...c); await pause(500);
@@ -87,9 +87,24 @@ async function runSelftest(win, errors) {
     await js(`__lab.live.home('three'); __lab.live.halt(); 1`); await pause(14000); await shot('hub_stopped.png');
     inside.fpsHub = await js('__lab.stats.fps');
     inside.stop = await js('({ pitch: __lab.live.value("pitch"), rpm: __lab.live.value("rpm") })');
-    inside.ok = inside.card !== '' && inside.yaw.heading > 1 && inside.stop.pitch > 80 && inside.stop.rpm < 4;
+    inside.ok = inside.card !== '' && inside.yaw.heading > 0.5 && inside.stop.pitch > 80 && inside.stop.rpm < 4;
     live.withoutCard = (await js('__lab.live.report()')).filter((d) => !d.name).length;
     live.ok = live.windAfter > live.windBefore + 2 && live.attached < 0.8 && live.card.startsWith('Lift') && live.menu > 3 && live.withoutCard === 0 && inside.ok;
+    // 1.7: wind at a point, cylinder and nacelle moved by hand, gauge
+    const hand = live.hand = {}, drag = async (p, dx, dy) => { mouse('mouseMove', ...p); mouse('mouseDown', ...p); for (let k = 1; k <= 12; k++) { mouse('mouseMove', p[0] + dx * k / 12, p[1] + dy * k / 12); await pause(30); } mouse('mouseUp', p[0] + dx, p[1] + dy); };
+    await js(`__lab.live.halt(); __lab.live.view.layers.machineLoads = false; __lab.live.go('rotor'); __lab.live.ses.fresh(); __lab.live.view.layers.map = true; __lab.live.change({ shear: 0.4, shearH: 0.2 }); 1`); await pause(5000); await shot('wind_map.png');
+    const w = await js(`(() => { const r = document.querySelector('.label[data-id^="windPt|2"]').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+    mouse('mouseMove', ...w); mouse('mouseDown', ...w); mouse('mouseUp', ...w); await pause(500);
+    hand.windCard = await js(`[...document.querySelectorAll('.lv-card')].map((e) => e.innerText.slice(0, 60)).join(' | ')`); await shot('wind_card.png');
+    await js(`__lab.live.go('hub'); 1`); await pause(3000); await js(`__lab.live.home('front'); 1`); await pause(3000);
+    await js(`__lab.live.ses.playing = false; 1`); await pause(400);
+    await drag(await handle('Cylinder of blade 1'), 45, 0); await js(`__lab.live.ses.playing = true; 1`); await pause(6000); await shot('hub_cylinder.png');
+    hand.ipc = await js('__lab.live.ses.p.ipc[0]'); hand.pitch = await js('__lab.live.value("pitch")'); hand.stroke = await js('__lab.live.value("mPitchCyl")');
+    await js(`__lab.live.home('gauge'); 1`); await pause(2500); await shot('hub_gauge.png'); hand.oil = await js('__lab.live.value("oil")');
+    await js(`__lab.live.change({ ipc: [0, 0, 0] }); __lab.live.go('nacelle'); 1`); await pause(4000);
+    const h0 = await js('__lab.live.ses.heading'); await drag(await handle('Turn the nacelle'), -40, 0); await pause(1500); hand.turned = await js('__lab.live.ses.heading') - h0; await shot('nacelle_turned.png');
+    hand.ok = hand.windCard.startsWith('Wind at this point') && hand.ipc > 5 && hand.pitch > 5 && hand.stroke > 50 && hand.oil > 190 && Math.abs(hand.turned) > 1;
+    live.ok = live.ok && hand.ok;
     await js('__lab.live.close(); 1');
     while (!(await js('!!window.__lab?.ready'))) {
       if (Date.now() - t0 > 120000) throw new Error('timeout waiting for the simulation');

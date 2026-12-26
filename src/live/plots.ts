@@ -1,6 +1,6 @@
 /** Small canvas plots: cyan = now, orange = before the change. */
 import { ALPHA } from '../physics/turbine.ts';
-import { SECS } from './model.ts';
+import { SECS, NS, rOf, RTIP } from './model.ts';
 import { bAt, sAt } from './engine.ts';
 import { quantity, type Ctx, type QID } from './registry.ts';
 import type { Session } from './session.ts';
@@ -29,7 +29,25 @@ const range = (v: number[]): [number, number] => {
   const pad = Math.max((hi - lo) * 0.08, Math.abs(hi) * 0.01, 1e-3); lo -= pad; hi += pad;
   return [lo, hi];
 };
-export type XAxis = 'time' | 'azimuth';
+export type XAxis = 'time' | 'azimuth' | 'radius';
+const BLADES = ['#35dfff', '#52e07a', '#d06bff'];
+/** the quantity along the three blades at this instant; dashed orange: chosen blade before the change, at the same position */
+export function plotRadius(cv: HTMLCanvasElement, ses: Session, id: QID, c: Ctx) {
+  const { g, w, h } = frame(cv), q = quantity(id), idx = Array.from({ length: NS - 4 }, (_, k) => k + 4);
+  const row = (f: Float32Array, b: number, p = c.p) => idx.map((i) => [rOf[i], q.get!({ ...c, f, p, b, i })]);
+  const now = [0, 1, 2].map((b) => row(ses.frame, b)), old = ses.changed && q.source !== 'Input' ? row(ses.past, c.b, ses.before.p) : [];
+  const { X, Y } = axes(g, w, h, [0, RTIP], range([...now.flat(), ...old].map((p) => p[1])), [0, 20, 40, 60, 80], q.digits);
+  const line = (p: number[][], col: string, lw: number, dash: number[] = []) => { g.setLineDash(dash); g.strokeStyle = col; g.lineWidth = lw; g.beginPath(); p.forEach(([a, b], j) => (j ? g.lineTo(X(a), Y(b)) : g.moveTo(X(a), Y(b)))); g.stroke(); g.setLineDash([]); };
+  line(old, OLD, 1.4, [4, 3]); now.forEach((p, b) => line(p, BLADES[b], b === c.b ? 2.4 : 1.1));
+  g.textAlign = 'left'; BLADES.forEach((col, b) => { g.fillStyle = col; g.fillText(`B${b + 1}`, 50 + 22 * b, 14); });
+  const v = q.get!({ ...c, f: ses.frame }); g.fillStyle = '#fff'; g.beginPath(); g.arc(X(rOf[c.i]), Y(v), 4, 0, 7); g.fill();
+}
+/** station under the mouse on a plot along the radius */
+export function stationAt(cv: HTMLCanvasElement, clientX: number) {
+  const b = cv.getBoundingClientRect(), r = (clientX - b.left - 44) / (b.width - 52) * RTIP;
+  let i = 4; for (let k = 4; k < NS; k++) if (Math.abs(rOf[k] - r) < Math.abs(rOf[i] - r)) i = k;
+  return i;
+}
 export function plotQuantity(cv: HTMLCanvasElement, ses: Session, id: QID, c: Ctx, mode: XAxis) {
   const { g, w, h } = frame(cv), q = quantity(id);
   if (!q.get) return;

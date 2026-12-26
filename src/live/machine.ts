@@ -61,5 +61,7 @@ export function mechanics(f: Float32Array) {
     casing, arm: casing / layout.torqueArmSpan, slip, stator, rotorSide: pel - stator, pinion: yawTop / layout.yaw.motors / YAW_RATIO,
   };
 }
+/** angle of the needle of a pressure gauge [rad]: 0 to 400 bar over 270 degrees, zero points up */
+export const dialAngle = (bar: number) => (-135 + 270 * Math.min(400, Math.max(0, bar)) / 400) * PI / 180;
 /** axial force of a pitch cylinder [N]; positive pushes the blade towards feather */
 export const cylinderForce = (f: Float32Array, b: number) => -f[bAt(b, 'mPitch')] / cylinder(f[bAt(b, 'pitch')]).arm;

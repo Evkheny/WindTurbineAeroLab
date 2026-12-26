@@ -18,3 +18,11 @@ No significa que se haya leído el texto completo.
 Datos: https://github.com/IEAWindTask37/IEA-15-240-RWT (commit 28ae083).
 
 - Nejad, A. R.; Guo, Y.; Gao, Z.; Moan, T. (2016). *Development of a 5 MW reference gearbox for offshore wind turbines*. Wind Energy 19(6). https://www.osti.gov/biblio/1249412 — solo la arquitectura (dos etapas planetarias y una paralela). No se pudo leer la tabla de dientes; los del laboratorio son propios.
+
+## Hydraulics, yaw and electrical parts (1.7.0)
+
+- Liniger et al. (2018), fluid power pitch system benchmark: https://vbn.aau.dk/ws/files/288215087/10.1201_9781351174664_256_1_.pdf
+- Fault diagnosis for wind turbine hydraulic pitch systems: https://arxiv.org/pdf/2312.09018
+- Safe management of pressure equipment in wind turbines (pump band and overpressure): https://www.researchgate.net/publication/377217542
+- Yaw systems, overview: https://iopscience.iop.org/article/10.1088/1742-6596/524/1/012086/pdf
+- Yaw brake control: patent US20130032436A1, https://patents.google.com/patent/US20130032436A1/en
